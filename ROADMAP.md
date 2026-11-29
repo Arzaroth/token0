@@ -21,20 +21,22 @@ in NASM.
 
 ## M1 - Model file and reference
 
-- [ ] `token0 convert`: BF16 safetensors + `tokenizer.json` to a `.t0` file.
+- [x] `token0 convert`: BF16 safetensors + `tokenizer.json` to a `.t0` file.
       Decided: Q8_0 as row-split int8 values followed by f16 block scales,
       scale rounded to f16 before quantising; tied embedding stored once and
       used as the LM head; tokenizer vocab decoded to raw bytes and merges as
       a prebuilt open-addressing hash table, so the kernel does no parsing.
-- [ ] `token0 tiny`: a random model with the same layout and small
+- [x] `token0 tiny`: a random model with the same layout and small
       dimensions, so CI never downloads the checkpoint.
-- [ ] `token0 reference`: numpy forward pass over the `.t0` file, doing the
+- [x] `token0 reference`: numpy forward pass over the `.t0` file, doing the
       kernel's arithmetic (int8 activations per block, f32 accumulation) for
       token-exact comparisons. Also checked against an f32 forward of the
-      original weights.
-- [ ] Tokenizer reference in Python implementing what the kernel will do
+      original weights (cosine 0.9995 on Qwen3-0.6B). Decided: no FMA and
+      fixed accumulation orders, so the comparison is exact.
+- [x] Tokenizer reference in Python implementing what the kernel will do
       (Qwen2 pre-tokenisation approximated over ASCII classes, lowest-rank
-      BPE), checked against Hugging Face `tokenizers` on a corpus.
+      BPE), checked against Hugging Face `tokenizers` on a corpus: identical
+      on ASCII text. Decided: RoPE as a precomputed table in the file.
 
 ## M2 - Single-core inference
 

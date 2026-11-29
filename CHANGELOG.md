@@ -5,3 +5,11 @@ All notable changes to this project are documented here. The format follows
 [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+### Added
+
+- `token0 convert`: Qwen3 Hugging Face checkpoints to `.t0` model files
+  (Q8_0 weights, tokenizer tables, RoPE table).
+- `token0 tiny`: a small random Qwen3-shaped checkpoint for tests.
+- `token0 encode` and `token0 reference`: the kernel's tokenizer and a numpy
+  forward pass with the kernel's exact arithmetic, with greedy generation.

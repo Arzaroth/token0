@@ -33,6 +33,6 @@ source of truth: when a doc disagrees with it, fix the doc.
 
 | Feature | Doc |
 |---|---|
-| Host tools: convert, tiny, reference, run | [features/host-tools.md](features/host-tools.md) |
+| Host tools: convert, tiny, encode, reference | [features/host-tools.md](features/host-tools.md) |
 | Chat in the kernel | [features/chat.md](features/chat.md) |
 | Kernel command line | [features/cmdline.md](features/cmdline.md) |

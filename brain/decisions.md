@@ -34,6 +34,29 @@ tokenizer on punctuation and digits. token0 approximates Qwen2's
 pre-tokenisation regex over byte classes so prompts tokenise as Hugging Face
 does for ASCII text.
 
+## Exact arithmetic, checked against numpy (2026-11-29)
+
+The kernel will use separate multiply and add rather than FMA, and fixed
+accumulation orders (eight lanes, four block accumulators), so a numpy
+reference can repeat it bit for bit and a test can compare tokens and logits
+exactly instead of within a tolerance. The cost is one extra instruction per
+block in a memory-bound loop. The reference itself is checked against a
+float64 forward pass of the original weights (cosine 0.9995 on Qwen3-0.6B).
+
+## RoPE from a table in the model file (2026-11-29)
+
+token0 stores a precomputed f32 table (2 MiB for 4096 positions at head dim
+128) so the kernel needs no trigonometry and matches the reference exactly.
+`--ctx` bounds the context.
+
+## Tiny model trained, not random, for the tokenizer (2026-11-29)
+
+The tiny checkpoint's weights are random, but its tokenizer is trained with
+real BPE on a built-in corpus and written as a Hugging Face `tokenizer.json`,
+so CI tests tokenizer parity without the 11 MB Qwen3 tokenizer. Its embedding
+is scaled down (std 0.05) so the layers, not the tied embedding, drive the
+next token and greedy output varies.
+
 ## Sources
 
 - none

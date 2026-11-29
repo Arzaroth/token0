@@ -10,10 +10,14 @@
   `/dev/kvm` is usable, `-cpu max` under TCG otherwise. COM1 is the test's
   stdout. The kernel ends the run through the debug-exit port, so a clean
   exit is status 1 and an exception is 255.
-- **Tiny model** (Planned, M1): tests that need weights generate a random
-  `.t0` with small dimensions, and check the kernel's tokens against the
-  numpy reference on it. The real checkpoint is opt-in through
-  `TOKEN0_MODEL`.
+- **Tiny model**: session fixtures in `tests/conftest.py` write a random
+  checkpoint with `token0 tiny` (`tiny_dir`), convert it (`tiny_model_path`,
+  context 128) and read it back (`tiny_model`). Its tokenizer is a real
+  Hugging Face `tokenizer.json`, so `tests/test_bpe.py` checks the encoder
+  against the `tokenizers` library on fuzzed ASCII text.
+- **Opt-in real model**: `TOKEN0_HF_DIR` points at a Qwen3 checkpoint
+  directory (tokenizer parity with Qwen3's own tokenizer); `TOKEN0_MODEL` at
+  its `.t0` (kernel parity, from M2).
 
 ## Coverage
 

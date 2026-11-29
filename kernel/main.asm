@@ -32,11 +32,13 @@ kmain:
     jmp qemu_exit
 .run:
     call cpu_check
+    call tsc_calibrate
     call mem_init
     call smp_init
     call smp_print
     call model_init
     call model_print
+    call boot_print
     mov rsi, str_opt_tokens
     call cmdline_value
     test rax, rax
@@ -52,6 +54,25 @@ kmain:
     test rax, rax
     jnz chat_prompt
     call chat_loop
+
+; Time since power-on (the TSC starts at reset) and since the kernel started.
+boot_print:
+    mov rsi, str_ready
+    call puts
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    push rax
+    mov rdi, rax
+    call put_ms
+    mov rsi, str_ready_kernel
+    call puts
+    pop rdi
+    sub rdi, [t_boot]
+    call put_ms
+    mov rsi, str_ready_end
+    call puts
+    ret
 
 ; Needs AVX, AVX2 and F16C.
 cpu_check:
@@ -142,5 +163,8 @@ str_exit:         db "exit", 0
 str_opt_tokens:   db "tokens=", 0
 str_opt_n:        db "n=", 0
 str_gen:          db "gen ", 0
+str_ready:        db "ready: ", 0
+str_ready_kernel: db " ms after power-on, ", 0
+str_ready_end:    db " ms in the kernel", 10, 0
 str_no_multiboot: db "not booted by a Multiboot loader", 0
 str_no_avx2:      db "this CPU lacks AVX2 or F16C", 0

@@ -84,7 +84,7 @@ def test_think_flag_turns_thinking_on_from_the_start(kernel, tiny_model, tiny_mo
 
 def test_clear_resets_the_context(kernel, tiny_model_path):
     out = run_chat(tiny_model_path, ["hi", "/clear", "hi"], "n=4")
-    first, second = re.findall(rb"\[4 tokens, context (\d+)/", out)
+    first, second = re.findall(rb"\[4 tokens, .*?context (\d+)/", out)
     assert first == second
     assert b"context cleared" in out
 
@@ -129,4 +129,10 @@ def test_single_prompt_from_the_command_line(kernel, tiny_model, tiny_model_path
 @pytest.mark.parametrize("n", [0])
 def test_n_zero_means_until_the_context_fills(kernel, tiny_model_path, n):
     out = run_chat(tiny_model_path, ["hi"], f"ctx=48 n={n}")
-    assert b"tokens, context" in out
+    assert b"context 48/48]" in out
+
+
+def test_timings_are_reported(kernel, tiny_model_path):
+    out = run_chat(tiny_model_path, ["hi"], "n=3")
+    assert re.search(rb"ready: \d+ ms after power-on, \d+ ms in the kernel", out)
+    assert re.search(rb"\[3 tokens, \d+\.\d tok/s prefill, \d+\.\d tok/s decode, context", out)

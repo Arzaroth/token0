@@ -95,3 +95,9 @@ mm_rows:        resq 1
 mm_cols:        resq 1
 cur_layer:      resq 1
 scores_stride:  resq 1
+
+tsc_hz:         resq 1
+t_boot:         resq 1
+t_start:        resq 1
+t_prefilled:    resq 1
+t_decoded:      resq 1

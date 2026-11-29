@@ -25,6 +25,9 @@ entry32:
     cld
     mov [mb_magic], eax
     mov [mb_info], ebx
+    rdtsc
+    mov [t_boot], eax
+    mov [t_boot + 4], edx
     mov esp, stack_top
 
     mov edi, pml4

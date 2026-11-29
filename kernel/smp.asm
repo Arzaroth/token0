@@ -149,12 +149,29 @@ smp_init:
     call pit_wait
     mov esi, IPI_STARTUP
     call lapic_send
-    mov ebx, 10
+    push rbx
+    mov eax, 1
+    cpuid
+    shr ebx, 16
+    movzx r8d, bl
+    test edx, 1 << 28
+    jnz .expected
+    mov r8d, 1
+.expected:
+    pop rbx
+    mov ebx, 100
 .settle:
-    mov edi, PIT_HZ / 100
+    mov rax, [ap_online]
+    inc rax
+    cmp rax, r8
+    jae .settled
+    push r8
+    mov edi, PIT_HZ / 1000
     call pit_wait
+    pop r8
     dec ebx
     jnz .settle
+.settled:
 
     mov rax, [ap_online]
     inc rax
@@ -296,6 +313,56 @@ share:
     mov rdx, rax
     mov rax, r10
     ret
+
+; Measures the TSC against 10 ms of PIT channel 2.
+tsc_calibrate:
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    push rax
+    mov edi, PIT_HZ / 100
+    call pit_wait
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    pop rdx
+    sub rax, rdx
+    imul rax, rax, 100
+    mov [tsc_hz], rax
+    ret
+
+; rdi = TSC ticks. Prints them as milliseconds.
+put_ms:
+    mov rax, rdi
+    imul rax, rax, 1000
+    xor edx, edx
+    div qword [tsc_hz]
+    mov rdi, rax
+    jmp put_dec
+
+; rdi = count, rsi = TSC ticks. Prints count per second with one decimal.
+put_rate:
+    test rsi, rsi
+    jz .zero
+    mov rax, rdi
+    imul rax, [tsc_hz]
+    imul rax, rax, 10
+    xor edx, edx
+    div rsi
+    xor edx, edx
+    mov ecx, 10
+    div rcx
+    push rdx
+    mov rdi, rax
+    call put_dec
+    mov al, '.'
+    call putc
+    pop rax
+    add al, '0'
+    jmp putc
+.zero:
+    mov rdi, 0
+    jmp put_dec
 
 smp_print:
     mov rsi, str_cpus

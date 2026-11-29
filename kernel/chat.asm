@@ -108,6 +108,10 @@ chat_turn:
     call puts
     jmp .out
 .feed:
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    mov [t_start], rax
     xor r14d, r14d
 .feed_loop:
     mov edi, [rbx + r14 * 4]
@@ -116,6 +120,10 @@ chat_turn:
     cmp r14, rbp
     jb .feed_loop
 
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    mov [t_prefilled], rax
     xor r13d, r13d
 .generate:
     mov rdi, [logits]
@@ -138,6 +146,10 @@ chat_turn:
     cmp rax, [ctx]
     jb .generate
 .stopped:
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    mov [t_decoded], rax
     mov rdi, [sp_im_end]
     call forward
     mov rsi, str_nl
@@ -153,6 +165,18 @@ chat_turn:
     mov rdi, r13
     call put_dec
     mov rsi, str_tokens_stat
+    call puts
+    mov rdi, rbp
+    mov rsi, [t_prefilled]
+    sub rsi, [t_start]
+    call put_rate
+    mov rsi, str_prefill_stat
+    call puts
+    mov rdi, r13
+    mov rsi, [t_decoded]
+    sub rsi, [t_prefilled]
+    call put_rate
+    mov rsi, str_decode_stat
     call puts
     mov rdi, [pos]
     call put_dec
@@ -277,7 +301,9 @@ str_nl:               db 10, 10
 str_assistant:        db "assistant", 10
 str_prompt_ids:       db "prompt ids: ", 0
 str_context_full:     db "context full: /clear starts over", 10, 0
-str_tokens_stat:      db " tokens, context ", 0
+str_tokens_stat:      db " tokens, ", 0
+str_prefill_stat:     db " tok/s prefill, ", 0
+str_decode_stat:      db " tok/s decode, context ", 0
 str_stat_end:         db "]", 10, 0
 str_chat_hello:       db "chat with the model; /help lists the commands", 10, 0
 str_prompt:           db "> ", 0

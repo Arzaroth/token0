@@ -29,6 +29,11 @@ mb_header:
 %include "boot.asm"
 %include "serial.asm"
 %include "console.asm"
+%include "cmdline.asm"
+%include "memory.asm"
+%include "math.asm"
+%include "model.asm"
+%include "forward.asm"
 %include "main.asm"
 
 load_end:

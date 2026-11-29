@@ -1,6 +1,7 @@
-; Kernel entry after long mode: banner, command line, then the chat.
+; Kernel entry after long mode: banner, CPU check, model, then the requested mode.
 
 DEBUG_EXIT_PORT equ 0xF4
+DEFAULT_GEN     equ 16
 
 kmain:
     call serial_init
@@ -9,7 +10,10 @@ kmain:
     call puts
     call put_newline
     cmp dword [mb_magic], MB_BOOT_MAGIC
-    jne .no_multiboot
+    je .multiboot
+    mov rsi, str_no_multiboot
+    jmp panic
+.multiboot:
     mov ebx, [mb_info]
     test dword [rbx], 1 << 2
     jz .no_cmdline
@@ -22,45 +26,99 @@ kmain:
     call put_newline
 .no_cmdline:
     mov rsi, str_exit
-    call cmdline_has
-    jnc .idle
+    call cmdline_flag
+    jnc .run
     xor edi, edi
     jmp qemu_exit
-.no_multiboot:
-    mov rsi, str_no_multiboot
-    call puts
+.run:
+    call cpu_check
+    call mem_init
+    call model_init
+    call model_print
+    mov rsi, str_opt_tokens
+    call cmdline_value
+    test rax, rax
+    jz .idle
+    mov rsi, rax
+    call run_tokens
+    xor edi, edi
+    jmp qemu_exit
 .idle:
     cli
     hlt
     jmp .idle
 
-; rsi = NUL-terminated word. CF set when the command line contains it.
-cmdline_has:
-    mov rdi, [cmdline]
-    test rdi, rdi
-    jz .no
-.start:
-    mov rcx, rsi
-    mov rdx, rdi
-.cmp:
-    mov al, [rcx]
-    test al, al
-    jz .yes
-    cmp al, [rdx]
-    jne .next
-    inc rcx
-    inc rdx
-    jmp .cmp
-.next:
-    cmp byte [rdi], 0
-    je .no
-    inc rdi
-    jmp .start
-.yes:
-    stc
+; Needs AVX, AVX2 and F16C.
+cpu_check:
+    push rbx
+    mov eax, 1
+    cpuid
+    and ecx, (1 << 28) | (1 << 29)
+    cmp ecx, (1 << 28) | (1 << 29)
+    jne .missing
+    mov eax, 7
+    xor ecx, ecx
+    cpuid
+    test ebx, 1 << 5
+    jz .missing
+    pop rbx
     ret
-.no:
-    clc
+.missing:
+    mov rsi, str_no_avx2
+    jmp panic
+
+; rsi = comma-separated token ids. Feeds them, then greedy-generates n= tokens
+; (default 16), printing "gen <id> <logit bits>" per token.
+run_tokens:
+    push rbx
+    push r12
+    push r13
+    mov r12, rsi
+.feed:
+    mov rsi, r12
+    call parse_u64
+    mov r12, rsi
+    mov rdi, rax
+    call forward
+    cmp byte [r12], ','
+    jne .fed
+    inc r12
+    jmp .feed
+.fed:
+    mov r13, DEFAULT_GEN
+    mov rsi, str_opt_n
+    call cmdline_value
+    test rax, rax
+    jz .gen
+    mov rsi, rax
+    call parse_u64
+    mov r13, rax
+.gen:
+    test r13, r13
+    jz .done
+    mov rdi, [logits]
+    mov rsi, [vocab]
+    call argmax
+    mov rbx, rax
+    mov rsi, str_gen
+    call puts
+    mov rdi, rbx
+    call put_dec
+    mov al, ' '
+    call putc
+    mov rax, [logits]
+    mov edi, [rax + rbx * 4]
+    call put_hex
+    call put_newline
+    dec r13
+    jz .done
+    mov rdi, rbx
+    call forward
+    jmp .gen
+.done:
+    pop r13
+    pop r12
+    pop rbx
     ret
 
 ; edi = status. QEMU's isa-debug-exit ends with (status << 1) | 1.
@@ -76,4 +134,8 @@ vga_attr:         db 0x07
 str_banner:       db "token0 ", VERSION, 0
 str_cmdline:      db "cmdline: ", 0
 str_exit:         db "exit", 0
-str_no_multiboot: db "not booted by a Multiboot loader", 10, 0
+str_opt_tokens:   db "tokens=", 0
+str_opt_n:        db "n=", 0
+str_gen:          db "gen ", 0
+str_no_multiboot: db "not booted by a Multiboot loader", 0
+str_no_avx2:      db "this CPU lacks AVX2 or F16C", 0

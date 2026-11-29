@@ -1,0 +1,95 @@
+import os
+import re
+from pathlib import Path
+
+import numpy as np
+import pytest
+from conftest import boot
+
+from token0 import modelfile
+from token0.reference import Reference
+
+GEN = re.compile(rb"^gen (\d+) ([0-9a-f]{16})\r?$", re.M)
+
+
+def kernel_tokens(model_path: Path, tokens: list[int], n: int, memory: str = "512M"):
+    out = boot(
+        f"tokens={','.join(map(str, tokens))} n={n}",
+        initrd=model_path,
+        memory=memory,
+        timeout=300,
+    )
+    assert out.returncode == 1, out.stdout.decode(errors="replace")
+    return [(int(t), int(bits, 16)) for t, bits in GEN.findall(out.stdout)]
+
+
+def reference_tokens(model: modelfile.Model, tokens: list[int], n: int):
+    ref = Reference(model)
+    logits = ref.prefill(tokens)
+    out = []
+    for i in range(n):
+        tok = int(np.argmax(logits))
+        out.append((tok, int(logits[tok : tok + 1].view(np.uint32)[0])))
+        if i < n - 1:
+            logits = ref.step(tok)
+    return out
+
+
+@pytest.mark.parametrize("prompt", [[1, 2, 3], [490, 7, 7, 7, 120, 33, 0, 491]])
+def test_kernel_matches_the_reference_bit_for_bit(kernel, tiny_model, tiny_model_path, prompt):
+    assert kernel_tokens(tiny_model_path, prompt, 12) == reference_tokens(tiny_model, prompt, 12)
+
+
+def test_model_summary_is_printed(kernel, tiny_model_path):
+    out = boot("tokens=1 n=1", initrd=tiny_model_path)
+    assert b"model: 2 layers, dim 256, vocab 495, context 128" in out.stdout
+
+
+def test_context_option_is_capped_by_the_file(kernel, tiny_model_path):
+    out = boot("ctx=64 tokens=1 n=1", initrd=tiny_model_path)
+    assert b"context 64," in out.stdout
+    out = boot("ctx=100000 tokens=1 n=1", initrd=tiny_model_path)
+    assert b"context 128," in out.stdout
+
+
+def panic(append: str, initrd: Path | None) -> bytes:
+    out = boot(append, initrd=initrd)
+    assert out.returncode == 0x7E * 2 + 1, out.stdout
+    return out.stdout
+
+
+def test_missing_model_panics(kernel):
+    assert b"panic: no model" in panic("tokens=1", None)
+
+
+def test_foreign_module_panics(kernel, tmp_path):
+    bogus = tmp_path / "bogus.t0"
+    bogus.write_bytes(b"\0" * 8192)
+    assert b"not a token0 model file" in panic("tokens=1", bogus)
+
+
+@pytest.mark.parametrize(
+    ("offset", "value", "message"),
+    [(8, b"\x02", b"format version"), (16 + 4, b"\x60", b"multiples of 128")],
+)
+def test_bad_header_panics(kernel, tiny_model_path, tmp_path, offset, value, message):
+    data = bytearray(tiny_model_path.read_bytes())
+    data[offset : offset + len(value)] = value
+    bad = tmp_path / "bad.t0"
+    bad.write_bytes(bytes(data))
+    assert message in panic("tokens=1", bad)
+
+
+def test_truncated_model_panics(kernel, tiny_model_path, tmp_path):
+    bad = tmp_path / "short.t0"
+    bad.write_bytes(tiny_model_path.read_bytes()[:-4096])
+    assert b"module size does not match" in panic("tokens=1", bad)
+
+
+@pytest.mark.skipif("TOKEN0_MODEL" not in os.environ, reason="set TOKEN0_MODEL to qwen3-0.6b.t0")
+def test_qwen3_matches_the_reference():
+    path = Path(os.environ["TOKEN0_MODEL"])
+    model = modelfile.read(path)
+    prompt = [151644, 872, 198, 9707, 151645, 198, 151644, 77091, 198]
+    got = kernel_tokens(path, prompt, 3, memory="2G")
+    assert got == reference_tokens(model, prompt, 3)

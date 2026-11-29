@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -64,6 +66,33 @@ def cmd_reference(args: argparse.Namespace) -> int:
     return 0
 
 
+def qemu_command(args: argparse.Namespace) -> list[str]:
+    qemu = shutil.which("qemu-system-x86_64")
+    if qemu is None:
+        raise OSError("qemu-system-x86_64 is not on PATH")
+    if not args.kernel.exists():
+        raise OSError(f"{args.kernel} is missing: run `mise run build`")
+    if os.access("/dev/kvm", os.R_OK | os.W_OK):
+        accel = ["-enable-kvm", "-cpu", "host"]
+    else:
+        accel = ["-cpu", "max"]
+    cmd = [qemu, *accel, "-m", args.memory, "-smp", str(args.smp), "-no-reboot"]
+    cmd += ["-device", "isa-debug-exit,iobase=0xf4,iosize=4"]
+    if args.vga:
+        cmd += ["-serial", "mon:stdio"]
+    else:
+        cmd += ["-display", "none", "-serial", "mon:stdio"]
+    cmd += ["-kernel", str(args.kernel), "-initrd", str(args.model)]
+    cmd += ["-append", " ".join(args.options)]
+    return cmd
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    cmd = qemu_command(args)
+    os.execv(cmd[0], cmd)
+    return 0  # pragma: no cover
+
+
 def _add_prompt(p: argparse.ArgumentParser) -> None:
     p.add_argument("model", type=Path, help=".t0 model file")
     src = p.add_mutually_exclusive_group(required=True)
@@ -98,6 +127,15 @@ def parser() -> argparse.ArgumentParser:
     r.add_argument("-n", "--max-tokens", type=int, default=32)
     r.add_argument("--f32", type=Path, metavar="CHECKPOINT", help="compare with float64 logits")
     r.set_defaults(func=cmd_reference)
+
+    q = sub.add_parser("run", help="boot the kernel with a model under QEMU")
+    q.add_argument("model", type=Path, help=".t0 model file")
+    q.add_argument("options", nargs="*", help="kernel command line words (ctx=, n=, think...)")
+    q.add_argument("--kernel", type=Path, default=Path("build/token0.bin"))
+    q.add_argument("-m", "--memory", default="2G")
+    q.add_argument("--smp", type=int, default=os.cpu_count() or 1)
+    q.add_argument("--vga", action="store_true", help="open the VGA window too")
+    q.set_defaults(func=cmd_run)
     return p
 
 

@@ -35,6 +35,8 @@
   `threads=` capping, and APs that went to sleep waking for the next turn
   (lines written half a second apart), in xAPIC and x2APIC mode, and a
   one-core-per-socket topology (`-smp 4,sockets=4`).
+- **ISO** (`tests/test_iso.py`): builds a hybrid ISO with the tiny model
+  and boots it under SeaBIOS and OVMF; skipped without `grub-mkrescue`.
 - **Speed paths**: VNNI and `novnni` give the same bits; `bench=` prints
   both rates and refuses a run longer than the context.
 

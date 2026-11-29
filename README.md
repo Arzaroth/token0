@@ -28,6 +28,13 @@ The capital of France is **Paris**.
 >
 ```
 
+To boot a real machine, build an ISO and write it to a USB stick:
+
+```sh
+mise run iso models/qwen3-0.6b.t0          # build/token0.iso, BIOS + UEFI
+sudo dd if=build/token0.iso of=/dev/sdX bs=4M status=progress
+```
+
 Options go on the Multiboot command line (`prompt=`, `n=`, `ctx=`,
 `threads=`, `think`...), so the same kernel serves the interactive chat and
 scripted runs ([brain/features/cmdline.md](brain/features/cmdline.md)).

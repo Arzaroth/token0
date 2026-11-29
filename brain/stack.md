@@ -17,13 +17,14 @@
 | `mise run test` | build, then pytest (host tools and QEMU boot tests) |
 | `mise run fmt` | ruff format and fixes |
 | `mise run coverage` | line coverage of `src/token0` (`scripts/coverage.sh`) |
+| `mise run iso MODEL.t0` | `build/token0.iso`, a bootable BIOS + UEFI image (`scripts/iso.sh`) |
 | `mise run check` | the gate: format, lint, shellcheck, build, tests at the floor |
 
 ## CI
 
 `.github/workflows/ci.yml` on GitHub Actions (`ubuntu-latest`): installs the
-mise toolchain and QEMU, opens `/dev/kvm` to the runner user, runs
-`mise run check`.
+mise toolchain, QEMU, GRUB for BIOS and UEFI, xorriso, mtools and OVMF,
+opens `/dev/kvm` to the runner user, runs `mise run check`.
 
 ## Sources
 

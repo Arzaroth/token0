@@ -30,6 +30,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | How do tests boot the kernel? | [architecture/testing.md](architecture/testing.md) |
 | Which command line options exist? | [features/cmdline.md](features/cmdline.md) |
 | What can I type in the chat? | [features/chat.md](features/chat.md) |
+| How do I boot it on a real machine? | [features/boot-media.md](features/boot-media.md) |
 | Why a flat binary and not an ELF? | [decisions.md](decisions.md) |
 | What is a "module", a "block", a "turn"? | [glossary.md](glossary.md) |
 
@@ -39,4 +40,5 @@ source of truth: when a doc disagrees with it, fix the doc.
 |---|---|
 | Host tools: convert, tiny, encode, reference, run | [features/host-tools.md](features/host-tools.md) |
 | Chat in the kernel | [features/chat.md](features/chat.md) |
+| Bootable ISO | [features/boot-media.md](features/boot-media.md) |
 | Kernel command line | [features/cmdline.md](features/cmdline.md) |

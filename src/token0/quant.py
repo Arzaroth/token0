@@ -46,7 +46,10 @@ def quantize_weights(w: np.ndarray) -> Q8Matrix:
         raise ValueError(f"columns ({cols}) must be a multiple of {4 * BLOCK}")
     blocks = w.reshape(rows, cols // BLOCK, BLOCK)
     amax = np.abs(blocks).max(axis=2)
-    d16 = (amax / F32(127)).astype(np.float16)
+    with np.errstate(over="ignore"):
+        d16 = (amax / F32(127)).astype(np.float16)
+    if not np.isfinite(d16).all():
+        raise ValueError("a weight block is too large for an f16 scale (max |w| > 8.3e6)")
     d = d16.astype(F32)
     inv = np.divide(F32(1), d, out=np.zeros_like(d), where=d != 0)
     q = np.clip(np.rint(blocks * inv[:, :, None]), -127, 127).astype(np.int8)

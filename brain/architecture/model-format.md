@@ -38,7 +38,10 @@ A matrix of `rows x cols` is two arrays: `rows * cols` int8 values (row-major),
 then `rows * cols / 32` f16 scales (row-major, one per 32-value block).
 `cols` is a multiple of 128 so the kernel always processes four blocks at a
 time. The scale is `max|w| / 127` rounded to f16, and values are
-`round_half_even(w / scale)` with that rounded scale, clipped to +-127.
+`round_half_even(w * (1 / scale))` with that rounded scale, clipped to
++-127. A block whose scale would overflow f16 (`max|w|` above about 8.3e6)
+is refused by the converter; tiny blocks lose precision to f16 subnormals
+or round to a zero scale, which only matters for near-zero rows.
 
 Fused matrices: QKV stacks q (`heads * head_dim` rows), k and v
 (`kv heads * head_dim` rows each); gate/up stacks gate then up (`hidden` rows

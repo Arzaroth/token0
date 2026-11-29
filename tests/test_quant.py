@@ -20,6 +20,13 @@ def test_zero_blocks_quantise_to_zero():
     assert not xq.any() and not xd.any()
 
 
+def test_scale_overflow_is_refused():
+    w = np.zeros((1, 128), np.float32)
+    w[0, 5] = 1e7
+    with pytest.raises(ValueError, match="too large for an f16 scale"):
+        quantize_weights(w)
+
+
 def test_columns_must_fill_four_blocks():
     with pytest.raises(ValueError, match="multiple of 128"):
         quantize_weights(np.zeros((1, 96), np.float32))

@@ -32,6 +32,21 @@ Options go on the Multiboot command line (`prompt=`, `n=`, `ctx=`,
 `threads=`, `think`...), so the same kernel serves the interactive chat and
 scripted runs ([brain/features/cmdline.md](brain/features/cmdline.md)).
 
+## Speed
+
+Qwen3-0.6B Q8_0 decode on a Ryzen 7 7800X3D, token0 in a KVM guest against
+llama.cpp on the host, same thread counts:
+
+| Threads | token0 | llama.cpp |
+|---|---|---|
+| 1 | 70.9 tok/s | 50.4 tok/s |
+| 2 | 97.1 tok/s | 77.5 tok/s |
+| 4 | 100.7 tok/s | 95.2 tok/s |
+
+Once the memory bus is saturated both are level; llama.cpp's batched prompt
+processing is much faster than token0's token-by-token prefill. Details in
+[brain/architecture/performance.md](brain/architecture/performance.md).
+
 ## How it works
 
 - A Multiboot 1 loader (QEMU's `-kernel`, GRUB) loads the flat kernel at

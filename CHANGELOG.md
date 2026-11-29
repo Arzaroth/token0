@@ -21,6 +21,9 @@ All notable changes to this project are documented here. The format follows
   heads) with bit-identical results; `threads=` caps the cores; idle cores
   sleep until the next turn.
 - Kernel: boot time and prefill/decode tokens per second, timed with the TSC.
+- Kernel: `bench=P,N` measures prefill and decode rates; an AVX-512 VNNI
+  matvec on CPUs that have it (`novnni` to opt out); the weight stream is
+  prefetched, about 9% faster on one thread.
 - `token0 run`: boot the kernel with a model under QEMU.
 - `token0 encode` and `token0 reference`: the kernel's tokenizer and a numpy
   forward pass with the kernel's exact arithmetic, with greedy generation.

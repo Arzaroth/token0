@@ -35,6 +35,8 @@
   `threads=` capping, and APs that went to sleep waking for the next turn
   (lines written half a second apart), in xAPIC and x2APIC mode, and a
   one-core-per-socket topology (`-smp 4,sockets=4`).
+- **Speed paths**: VNNI and `novnni` give the same bits; `bench=` prints
+  both rates and refuses a run longer than the context.
 
 ## Coverage
 

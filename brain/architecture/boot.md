@@ -14,7 +14,8 @@
 4. **64-bit entry**: segments, stack (64 KiB in the BSS), COM1, the CPU
    check (XSAVE, AVX, AVX2, F16C, or a panic: it must run before any AVX
    state is switched on), `cpu_enable_simd` (CR0.EM off, MP on, CR4
-   OSFXSR, OSXMMEXCPT, OSXSAVE, XCR0 = x87|SSE|AVX, MXCSR default), then
+   OSFXSR, OSXMMEXCPT, OSXSAVE, XCR0 = x87|SSE|AVX plus the AVX-512 state
+   when the CPU has it, MXCSR default), then
    the IDT and `kmain`. Before paging the BSP also clears CR0.CD and NW.
 
 ## Interrupt table
@@ -37,7 +38,7 @@ found at the start of a word, `cmdline_flag` tests for a bare word,
 
 ## After the banner
 
-`kmain` calibrates the TSC,
+`kmain` picks the matvec loop (`simd_select`), calibrates the TSC,
 sets up memory ([memory.md](memory.md)), wakes the other cores
 ([smp.md](smp.md)), loads the model, prints its summary and
 `ready: <ms> ms after power-on, <ms> ms in the kernel`, then runs the mode

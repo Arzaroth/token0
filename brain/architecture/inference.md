@@ -48,7 +48,9 @@ add (no FMA) in fixed orders, so the two agree bit for bit
 - **KV cache**: f32, `[layer][kv head][position][head_dim]`, so attention
   streams one contiguous run per kv head. Context = `ctx=` or 2048, capped by
   the file's RoPE table. Qwen3-0.6B at 2048 takes 448 MiB for both caches.
-- **Matmul** (`matmul` = `quantize_act` + `matvec_rows`): rows
+- **Matmul** (`matmul` = `quantize_act` + `matvec_rows`, which jumps to
+  the AVX2 or the VNNI loop picked at boot, see
+  [performance](performance.md)): rows
   `[first, end)` so the work can be split across cores. Per group of four
   blocks the four scales `f16(w) * x` are computed at once (`vcvtph2ps`),
   then per block `vpsignb` (x takes w's sign), `vpabsb`, `vpmaddubsw`,

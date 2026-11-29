@@ -75,10 +75,13 @@ in NASM.
 
 - [x] TSC calibrated against the PIT; tokens per second for prefill and
       decode after every reply; boot time.
-- [ ] `bench` mode: a fixed prompt, timings only, then exit.
-- [ ] Fused QKV and gate/up matmuls, prefetching, 4-row blocking.
-- [ ] AVX-512 VNNI path picked at boot when the CPU has it.
-- [ ] Benchmark against llama.cpp on the same machine and core counts.
+- [x] `bench=P,N`: one warm-up pass, then prefill and decode rates, then exit.
+- [x] Fused QKV and gate/up matmuls, prefetching 2 KiB ahead. Decided: no
+      4-row blocking, the bus is the limit, not the loads.
+- [x] AVX-512 VNNI path picked at boot when the CPU has it (`novnni`).
+- [x] Benchmark against llama.cpp on the same machine and core counts:
+      decode +41% on one thread, level at saturation; prefill slower
+      (token by token), see `brain/architecture/performance.md`.
 
 ## M6 - Boot media
 

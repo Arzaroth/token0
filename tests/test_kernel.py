@@ -181,3 +181,13 @@ def test_cpu_without_avx2_panics(kernel, tiny_model_path):
     )
     assert out.returncode == 0x7E * 2 + 1
     assert b"lacks AVX2" in out.stdout
+
+
+def test_bench_reports_both_rates(kernel, tiny_model_path):
+    out = boot("bench=16,8", initrd=tiny_model_path, smp=2)
+    assert out.returncode == 1
+    assert re.search(rb"bench: 16 prefill at \d+\.\d tok/s, 8 decode at \d+\.\d tok/s", out.stdout)
+
+
+def test_bench_longer_than_the_context_panics(kernel, tiny_model_path):
+    assert b"needs more context" in panic("ctx=32 bench=30,8", tiny_model_path)

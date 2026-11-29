@@ -53,6 +53,15 @@ kmain:
     call model_init
     call model_print
     call boot_print
+    mov rsi, str_opt_bench
+    call cmdline_value
+    test rax, rax
+    jz .not_bench
+    mov rsi, rax
+    call run_bench
+    xor edi, edi
+    jmp qemu_exit
+.not_bench:
     mov rsi, str_opt_tokens
     call cmdline_value
     test rax, rax
@@ -180,6 +189,100 @@ forward_checked:
     mov rsi, str_tokens_ctx
     jmp panic
 
+; rsi = "P,N". After one untimed pass (under a hypervisor the first touch of
+; each page is slow), feeds P tokens (ids 0, 1, 2... modulo the vocabulary),
+; greedy-decodes N, and prints both rates.
+run_bench:
+    push rbx
+    push r12
+    push r13
+    push r14
+    call parse_u64
+    mov r12, rax
+    xor r13d, r13d
+    cmp byte [rsi], ','
+    jne .sized
+    inc rsi
+    call parse_u64
+    mov r13, rax
+.sized:
+    mov rax, [ctx]
+    sub rax, 1
+    sub rax, r12
+    jb .too_long
+    cmp r13, rax
+    jbe .fits
+.too_long:
+    mov rsi, str_bench_ctx
+    jmp panic
+.fits:
+    xor edi, edi
+    call forward
+    mov qword [pos], 0
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    mov [t_start], rax
+    xor ebx, ebx
+.prefill:
+    cmp rbx, r12
+    jae .prefilled
+    mov rax, rbx
+    xor edx, edx
+    div qword [vocab]
+    mov rdi, rdx
+    call forward
+    inc rbx
+    jmp .prefill
+.prefilled:
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    mov [t_prefilled], rax
+    xor ebx, ebx
+.decode:
+    cmp rbx, r13
+    jae .decoded
+    mov rdi, [logits]
+    mov rsi, [vocab]
+    call argmax
+    mov rdi, rax
+    call forward
+    inc rbx
+    jmp .decode
+.decoded:
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    mov [t_decoded], rax
+    mov rsi, str_bench
+    call puts
+    mov rdi, r12
+    call put_dec
+    mov rsi, str_bench_prefill
+    call puts
+    mov rdi, r12
+    mov rsi, [t_prefilled]
+    sub rsi, [t_start]
+    call put_rate
+    mov rsi, str_bench_tps
+    call puts
+    mov rdi, r13
+    call put_dec
+    mov rsi, str_bench_decode
+    call puts
+    mov rdi, r13
+    mov rsi, [t_decoded]
+    sub rsi, [t_prefilled]
+    call put_rate
+    mov rsi, str_bench_end
+    call puts
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
 ; edi = status. QEMU's isa-debug-exit ends with (status << 1) | 1.
 qemu_exit:
     mov eax, edi
@@ -198,6 +301,13 @@ str_opt_n:        db "n=", 0
 str_bad_tokens:   db "tokens= expects comma-separated token ids", 0
 str_bad_token_id: db "token id past the vocabulary", 0
 str_tokens_ctx:   db "tokens= runs past the context (ctx=)", 0
+str_opt_bench:    db "bench=", 0
+str_bench:        db "bench: ", 0
+str_bench_prefill: db " prefill at ", 0
+str_bench_tps:    db " tok/s, ", 0
+str_bench_decode: db " decode at ", 0
+str_bench_end:    db " tok/s", 10, 0
+str_bench_ctx:    db "bench= needs more context than ctx= gives", 0
 str_gen:          db "gen ", 0
 str_ready:        db "ready: ", 0
 str_ready_kernel: db " ms after power-on, ", 0

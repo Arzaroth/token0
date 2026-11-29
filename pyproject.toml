@@ -1,0 +1,27 @@
+[project]
+name = "token0"
+version = "0.1.0"
+description = "Host-side tools for token0, the bare-metal x86-64 assembly kernel that boots into Qwen3"
+license = "MIT OR WTFPL"
+requires-python = ">=3.14"
+dependencies = ["numpy>=2.3"]
+
+[project.scripts]
+token0 = "token0.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.4", "pytest-cov>=7.0", "ruff>=0.14"]
+
+[build-system]
+requires = ["uv_build>=0.9,<0.14"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

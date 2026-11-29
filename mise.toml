@@ -1,0 +1,36 @@
+[tools]
+"conda:nasm" = "2.16.03"
+python = "3.14.10"
+uv = "0.13.10"
+shellcheck = "0.11.0"
+
+[env]
+_.python.venv = { path = ".venv", create = false }
+
+[tasks.build]
+description = "Assemble the kernel into build/token0.bin"
+sources = ["kernel/*.asm", "pyproject.toml"]
+outputs = ["build/token0.bin"]
+run = '''
+mkdir -p build
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml)
+nasm -f bin -Werror -w-reloc-abs-dword -w-reloc-abs-qword -I kernel/ -D"VERSION=\"$version\"" -o build/token0.bin kernel/token0.asm
+'''
+
+[tasks.test]
+description = "Python unit tests and the QEMU boot tests"
+depends = ["build"]
+run = "uv run pytest"
+
+[tasks.fmt]
+description = "Format the Python sources"
+run = ["uv run ruff format src tests", "uv run ruff check --fix src tests"]
+
+[tasks.check]
+description = "The gate: formatting, lint, kernel build, tests"
+depends = ["build"]
+run = [
+  "uv run ruff format --check src tests",
+  "uv run ruff check src tests",
+  "uv run pytest",
+]

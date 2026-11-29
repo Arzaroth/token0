@@ -1,0 +1,56 @@
+; COM1 at 115200 8N1, polled.
+
+COM1 equ 0x3F8
+
+serial_init:
+    mov dx, COM1 + 1
+    xor al, al
+    out dx, al
+    mov dx, COM1 + 3
+    mov al, 0x80
+    out dx, al
+    mov dx, COM1
+    mov al, 1
+    out dx, al
+    mov dx, COM1 + 1
+    xor al, al
+    out dx, al
+    mov dx, COM1 + 3
+    mov al, 0x03
+    out dx, al
+    mov dx, COM1 + 2
+    mov al, 0xC7
+    out dx, al
+    mov dx, COM1 + 4
+    mov al, 0x03
+    out dx, al
+    ret
+
+; al = byte. Preserves every register but flags.
+serial_putc:
+    push rdx
+    push rax
+    mov dx, COM1 + 5
+.wait:
+    in al, dx
+    test al, 0x20
+    jz .wait
+    pop rax
+    mov dx, COM1
+    out dx, al
+    pop rdx
+    ret
+
+; Returns eax = byte, or -1 when nothing is waiting.
+serial_poll:
+    mov dx, COM1 + 5
+    in al, dx
+    test al, 1
+    jz .none
+    mov dx, COM1
+    in al, dx
+    movzx eax, al
+    ret
+.none:
+    mov eax, -1
+    ret

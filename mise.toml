@@ -26,11 +26,17 @@ run = "uv run pytest"
 description = "Format the Python sources"
 run = ["uv run ruff format src tests", "uv run ruff check --fix src tests"]
 
+[tasks.coverage]
+description = "Line coverage of the host tools; --check enforces the 98% floor"
+depends = ["build"]
+run = "scripts/coverage.sh"
+
 [tasks.check]
-description = "The gate: formatting, lint, kernel build, tests"
+description = "The gate: formatting, lint, shellcheck, kernel build, tests at the coverage floor"
 depends = ["build"]
 run = [
   "uv run ruff format --check src tests",
   "uv run ruff check src tests",
-  "uv run pytest",
+  "shellcheck scripts/*.sh",
+  "scripts/coverage.sh --check",
 ]

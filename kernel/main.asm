@@ -18,12 +18,28 @@ kmain:
     test dword [rbx], 1 << 2
     jz .no_cmdline
     mov esi, [rbx + 16]
-    mov [cmdline], rsi
+    mov rdi, cmdline_buf
+    mov [cmdline], rdi
+    mov ecx, CMDLINE_MAX - 1
+.copy:
+    lodsb
+    test al, al
+    jz .copied
+    stosb
+    loop .copy
+.copied:
+    mov byte [rdi], 0
     mov rsi, str_cmdline
     call puts
     mov rsi, [cmdline]
     call puts
     call put_newline
+    mov rsi, str_opt_prompt
+    call cmdline_value
+    test rax, rax
+    jz .no_cmdline
+    mov [prompt_text], rax
+    mov byte [rax - (str_opt_prompt_end - str_opt_prompt)], 0
 .no_cmdline:
     mov rsi, str_exit
     call cmdline_flag
@@ -49,8 +65,7 @@ kmain:
     jmp qemu_exit
 .chat:
     call chat_init
-    mov rsi, str_opt_prompt
-    call cmdline_value
+    mov rax, [prompt_text]
     test rax, rax
     jnz chat_prompt
     call chat_loop
@@ -103,9 +118,11 @@ run_tokens:
 .feed:
     mov rsi, r12
     call parse_u64
+    cmp rsi, r12
+    je .bad_list
     mov r12, rsi
     mov rdi, rax
-    call forward
+    call forward_checked
     cmp byte [r12], ','
     jne .fed
     inc r12
@@ -139,13 +156,31 @@ run_tokens:
     dec r13
     jz .done
     mov rdi, rbx
-    call forward
+    call forward_checked
     jmp .gen
 .done:
     pop r13
     pop r12
     pop rbx
     ret
+.bad_list:
+    mov rsi, str_bad_tokens
+    jmp panic
+
+; rdi = token. forward, after checking the id and the room left in the context.
+forward_checked:
+    cmp rdi, [vocab]
+    jae .bad_id
+    mov rax, [pos]
+    cmp rax, [ctx]
+    jae .full
+    jmp forward
+.bad_id:
+    mov rsi, str_bad_token_id
+    jmp panic
+.full:
+    mov rsi, str_tokens_ctx
+    jmp panic
 
 ; edi = status. QEMU's isa-debug-exit ends with (status << 1) | 1.
 qemu_exit:
@@ -162,6 +197,9 @@ str_cmdline:      db "cmdline: ", 0
 str_exit:         db "exit", 0
 str_opt_tokens:   db "tokens=", 0
 str_opt_n:        db "n=", 0
+str_bad_tokens:   db "tokens= expects comma-separated token ids", 0
+str_bad_token_id: db "token id past the vocabulary", 0
+str_tokens_ctx:   db "tokens= runs past the context (ctx=)", 0
 str_gen:          db "gen ", 0
 str_ready:        db "ready: ", 0
 str_ready_kernel: db " ms after power-on, ", 0

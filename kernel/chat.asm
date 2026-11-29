@@ -296,7 +296,8 @@ chat_loop:
 
 str_opt_think:        db "think", 0
 str_opt_print_tokens: db "print_tokens", 0
-str_opt_prompt:       db "prompt=", 0
+str_opt_prompt:       db "prompt="
+str_opt_prompt_end:   db 0
 str_nl:               db 10, 10
 str_assistant:        db "assistant", 10
 str_prompt_ids:       db "prompt ids: ", 0

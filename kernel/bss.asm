@@ -10,6 +10,8 @@ stack_top:
 mb_magic:   resd 1
 mb_info:    resd 1
 cmdline:    resq 1
+prompt_text: resq 1
+cmdline_buf: resb CMDLINE_MAX
 vga_pos:    resq 1
 num_buf:    resb 32
 module_base:    resq 1

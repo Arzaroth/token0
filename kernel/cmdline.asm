@@ -1,4 +1,8 @@
-; Multiboot command line: "key=value" words and bare flags.
+; Multiboot command line: "key=value" words and bare flags. kmain copies it
+; into the kernel and cuts it at prompt=, so a prompt's words are never
+; taken for options.
+
+CMDLINE_MAX     equ 4096
 
 ; rsi = NUL-terminated key, including '=' for valued options.
 ; Returns rax = address right after the key, or 0. Matches at word starts only.

@@ -94,3 +94,23 @@ def test_qwen3_matches_the_reference():
     prompt = [151644, 872, 198, 9707, 151645, 198, 151644, 77091, 198]
     got = kernel_tokens(path, prompt, 3, memory="2G")
     assert got == reference_tokens(model, prompt, 3)
+
+
+def test_prompt_words_are_not_options(kernel, tiny_model_path):
+    out = boot("n=2 prompt=should I exit with think and n=9 ctx=8?", initrd=tiny_model_path)
+    assert out.returncode == 1
+    text = out.stdout.replace(b"\r\n", b"\n")
+    assert b"context 128," in text and b"[2 tokens" in text and b"context full" not in text
+
+
+@pytest.mark.parametrize(
+    ("append", "message"),
+    [
+        ("ctx=8 tokens=1,2,3,4,5 n=8", b"runs past the context"),
+        ("tokens=1,99999 n=1", b"past the vocabulary"),
+        ("tokens=1,,2", b"comma-separated"),
+        ("tokens=", b"comma-separated"),
+    ],
+)
+def test_tokens_are_checked(kernel, tiny_model_path, append, message):
+    assert message in panic(append, tiny_model_path)

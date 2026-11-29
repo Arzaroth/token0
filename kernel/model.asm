@@ -78,6 +78,7 @@ model_init:
     mov rdi, layer_rel
     mov ecx, 12
     rep movsq
+    call check_header
 
     mov rax, [n_heads]
     imul rax, [head_dim]
@@ -94,17 +95,6 @@ model_init:
     add rax, [q_dim]
     mov [qkv_rows], rax
 
-    mov rax, [dim]
-    or rax, [q_dim]
-    or rax, [hidden]
-    test rax, 127
-    jnz .bad_dims
-    test qword [head_dim], 15
-    jz .dims_ok
-.bad_dims:
-    mov rsi, str_bad_dims
-    jmp panic
-.dims_ok:
     vcvtsi2ss xmm0, xmm0, qword [head_dim]
     vsqrtss xmm0, xmm0, xmm0
     vmovss xmm1, [c_one]
@@ -204,6 +194,197 @@ model_init:
     pop rbx
     ret
 
+%macro BOUNDS 3
+    mov rdi, %1
+    mov rsi, %2
+    mov rdx, %3
+    call check_bounds
+%endmacro
+
+; Every header value the kernel will index with is checked before use, so a
+; truncated, corrupt or hostile file panics instead of reading past module 0.
+check_header:
+    push rbx
+    push r12
+    BOUNDS [n_layers], 1, 1024
+    BOUNDS [dim], 128, 65536
+    BOUNDS [n_heads], 1, 1024
+    BOUNDS [n_kv_heads], 1, [n_heads]
+    BOUNDS [head_dim], 16, 1024
+    BOUNDS [hidden], 128, 1 << 18
+    BOUNDS [vocab], 256, 1 << 24
+    BOUNDS [max_ctx], 1, 1 << 20
+    BOUNDS [merge_bits], 10, 30
+    mov rax, [n_heads]
+    xor edx, edx
+    div qword [n_kv_heads]
+    test rdx, rdx
+    jnz bad_header
+    mov rax, [n_heads]
+    imul rax, [head_dim]
+    or rax, [dim]
+    or rax, [hidden]
+    test rax, 127
+    jnz .bad_dims
+    test qword [head_dim], 15
+    jz .dims_ok
+.bad_dims:
+    mov rsi, str_bad_dims
+    jmp panic
+.dims_ok:
+
+    mov rdi, [p_tok_index]
+    mov rsi, [vocab]
+    shl rsi, 3
+    call check_span
+    mov rdi, [p_byte_to_tok]
+    mov esi, 1024
+    call check_span
+    mov rdi, [p_merges]
+    mov rcx, [merge_bits]
+    mov esi, 16
+    shl rsi, cl
+    call check_span
+    mov rdi, [p_rope]
+    mov rsi, [max_ctx]
+    imul rsi, [head_dim]
+    shl rsi, 2
+    call check_span
+    mov rdi, [p_emb_q]
+    mov rsi, [vocab]
+    imul rsi, [dim]
+    mov rbx, rsi
+    call check_span
+    mov rdi, [p_emb_d]
+    mov rsi, rbx
+    shr rsi, 4
+    call check_span
+    mov rdi, [p_final_norm]
+    mov rsi, [dim]
+    shl rsi, 2
+    call check_span
+    BOUNDS [layer_stride], 1, [module_size]
+    mov rdi, [p_layers]
+    mov rsi, [layer_stride]
+    imul rsi, [n_layers]
+    call check_span
+
+    mov rbx, [dim]
+    shl rbx, 2
+    mov rdi, L_ATTN_NORM
+    mov rsi, rbx
+    call check_rel
+    mov rdi, L_FFN_NORM
+    mov rsi, rbx
+    call check_rel
+    mov rbx, [head_dim]
+    shl rbx, 2
+    mov rdi, L_Q_NORM
+    mov rsi, rbx
+    call check_rel
+    mov rdi, L_K_NORM
+    mov rsi, rbx
+    call check_rel
+    mov rax, [n_kv_heads]
+    shl rax, 1
+    add rax, [n_heads]
+    imul rax, [head_dim]
+    imul rax, [dim]
+    mov rdi, L_QKV_Q
+    call check_rel_q8
+    mov rax, [n_heads]
+    imul rax, [head_dim]
+    imul rax, [dim]
+    mov rdi, L_O_Q
+    call check_rel_q8
+    mov rax, [hidden]
+    shl rax, 1
+    imul rax, [dim]
+    mov rdi, L_GU_Q
+    call check_rel_q8
+    mov rax, [hidden]
+    imul rax, [dim]
+    mov rdi, L_DOWN_Q
+    call check_rel_q8
+
+    mov rsi, sp_endoftext
+    mov ecx, 5
+.special:
+    lodsq
+    cmp rax, [vocab]
+    jae bad_header
+    loop .special
+    mov rsi, [p_byte_to_tok]
+    mov ecx, 256
+.byte:
+    lodsd
+    cmp rax, [vocab]
+    jae bad_header
+    loop .byte
+
+    mov r12, [module_base]
+    add r12, [module_size]
+    sub r12, [p_tok_bytes]
+    jbe bad_header
+    mov rsi, [p_tok_index]
+    mov rcx, [vocab]
+.token:
+    mov eax, [rsi]
+    mov edx, [rsi + 4]
+    add rax, rdx
+    cmp rax, r12
+    ja bad_header
+    add rsi, 8
+    loop .token
+    pop r12
+    pop rbx
+    ret
+
+; rdi = value, rsi = minimum, rdx = maximum.
+check_bounds:
+    cmp rdi, rsi
+    jb bad_header
+    cmp rdi, rdx
+    ja bad_header
+    ret
+
+; rdi = address, rsi = bytes. The span must lie inside module 0.
+check_span:
+    mov rax, rdi
+    sub rax, [module_base]
+    jb bad_header
+    add rax, rsi
+    jc bad_header
+    cmp rax, [module_size]
+    ja bad_header
+    ret
+
+; rdi = layer field, rsi = bytes. The field must lie inside the layer stride.
+check_rel:
+    mov rax, [layer_rel + rdi * 8]
+    add rax, rsi
+    jc bad_header
+    cmp rax, [layer_stride]
+    ja bad_header
+    ret
+
+; rdi = values field of a Q8_0 matrix, rax = its element count. Checks the
+; values and the scales field that follows it.
+check_rel_q8:
+    push rdi
+    push rax
+    mov rsi, rax
+    call check_rel
+    pop rsi
+    pop rdi
+    inc rdi
+    shr rsi, 4
+    jmp check_rel
+
+bad_header:
+    mov rsi, str_bad_header
+    jmp panic
+
 ; rdi = layer index, rsi = field. Returns rax = its address.
 layer_field:
     mov rax, rdi
@@ -244,6 +425,7 @@ str_no_model:    db "no model: pass a .t0 file as Multiboot module 0", 0
 str_bad_magic:   db "module 0 is not a token0 model file", 0
 str_bad_version: db "model file format version is not 1", 0
 str_bad_size:    db "module size does not match the model header", 0
+str_bad_header:  db "model header out of range: dimensions, offsets or token ids", 0
 str_bad_dims:    db "model dimensions must be multiples of 128 (head size of 16)", 0
 str_opt_ctx:     db "ctx=", 0
 str_model:       db "model: ", 0

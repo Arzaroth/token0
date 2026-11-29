@@ -114,3 +114,37 @@ def test_prompt_words_are_not_options(kernel, tiny_model_path):
 )
 def test_tokens_are_checked(kernel, tiny_model_path, append, message):
     assert message in panic(append, tiny_model_path)
+
+
+def corrupt(path: Path, tmp_path: Path, patches: dict[int, bytes]) -> Path:
+    data = bytearray(path.read_bytes())
+    for offset, value in patches.items():
+        data[offset : offset + len(value)] = value
+    bad = tmp_path / "bad.t0"
+    bad.write_bytes(bytes(data))
+    return bad
+
+
+@pytest.mark.parametrize(
+    "patches",
+    [
+        {28: b"\0\0\0\0"},  # no kv heads
+        {28: b"\3\0\0\0"},  # heads not a multiple of kv heads
+        {16: b"\0\0\0\0"},  # no layers
+        {56: b"\x1f\0\0\0"},  # merge table bits out of range
+        {64 + 5 * 8: b"\xff\xff\xff\x00"},  # embedding offset past the end
+        {136: b"\0\0\0\0\0\0\0\0"},  # layer stride 0
+        {176 + 4 * 8: b"\0\0\0\x01"},  # QKV offset past the layer
+        {152: b"\xff\xff\x00\x00"},  # special id past the vocabulary
+    ],
+)
+def test_out_of_range_headers_panic(kernel, tiny_model_path, tmp_path, patches):
+    message = panic("tokens=1", corrupt(tiny_model_path, tmp_path, patches))
+    assert b"model header out of range" in message
+
+
+def test_corrupt_token_index_panics(kernel, tiny_model, tiny_model_path, tmp_path):
+    head = tiny_model_path.read_bytes()[: modelfile.HEADER_SIZE]
+    index_at = modelfile.OFFSETS.unpack_from(head, modelfile.OFFSETS_AT)[0]
+    bad = corrupt(tiny_model_path, tmp_path, {index_at + 4: b"\xff\xff\xff\x7f"})
+    assert b"model header out of range" in panic("tokens=1", bad)

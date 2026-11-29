@@ -42,6 +42,7 @@ merge_lookup:
     shl r8, cl
     dec r8
     mov rbx, [p_merges]
+    mov r9, r8
 .probe:
     mov rcx, rax
     shl rcx, 4
@@ -59,7 +60,8 @@ merge_lookup:
 .next:
     inc rax
     and rax, r8
-    jmp .probe
+    dec r9
+    jns .probe
 .miss:
     mov eax, NO_MERGE
     pop rbx

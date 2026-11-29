@@ -22,6 +22,11 @@ description = "Python unit tests and the QEMU boot tests"
 depends = ["build"]
 run = "uv run pytest"
 
+[tasks.iso]
+description = "Bootable BIOS + UEFI ISO with a model: mise run iso MODEL.t0 [-- options]"
+depends = ["build"]
+run = "scripts/iso.sh"
+
 [tasks.fmt]
 description = "Format the Python sources"
 run = ["uv run ruff format src tests", "uv run ruff check --fix src tests"]

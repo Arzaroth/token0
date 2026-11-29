@@ -132,6 +132,7 @@ forward:
     add rdi, [att_buf]
     mov r8, [pos]
     inc r8
+    mov r9, [scores]
     call attend
     inc r14
     cmp r14, [n_heads]

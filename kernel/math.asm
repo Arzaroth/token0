@@ -304,7 +304,8 @@ argmax:
 
 ; Attention for one query head.
 ; rdi = out, rsi = q, rdx = keys at position 0, rcx = values at position 0,
-; r8 = positions (>= 1). Uses scores, head_dim, attn_scale.
+; r8 = positions (>= 1), r9 = scores row (positions + 8 floats).
+; Uses head_dim and attn_scale.
 attend:
     push rbx
     push r12
@@ -315,7 +316,7 @@ attend:
     mov r13, rcx
     mov r14, r8
     mov r15, [head_dim]
-    mov rbx, [scores]
+    mov rbx, r9
     xor r9d, r9d
 .score:
     vxorps ymm0, ymm0, ymm0

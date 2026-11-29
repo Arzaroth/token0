@@ -10,7 +10,7 @@ How the pieces fit, from the loader down to the dot product.
 | [model-format.md](model-format.md) | The `.t0` file the converter writes and the kernel reads |
 | [inference.md](inference.md) | Kernels and the forward pass, in the kernel and the reference |
 | [tokenizer.md](tokenizer.md) | Pre-tokenisation, BPE, chat template, in the kernel and on the host |
-| [smp.md](smp.md) | Waking the APs, job barrier, work split (Planned) |
+| [smp.md](smp.md) | Waking the APs, the job barrier, the work split, timing |
 | [testing.md](testing.md) | pytest, QEMU boot tests, tiny model, coverage |
 
 ## Sources

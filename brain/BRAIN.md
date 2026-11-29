@@ -23,6 +23,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | What is in a `.t0` file? | [architecture/model-format.md](architecture/model-format.md) |
 | How is a Q8_0 dot product computed? | [architecture/inference.md](architecture/inference.md) |
 | How are the other cores used? | [architecture/smp.md](architecture/smp.md) |
+| How are tokens per second measured? | [architecture/smp.md](architecture/smp.md) |
 | How is text turned into tokens? | [architecture/tokenizer.md](architecture/tokenizer.md) |
 | Where does output go, where does input come from? | [architecture/console.md](architecture/console.md) |
 | How do tests boot the kernel? | [architecture/testing.md](architecture/testing.md) |

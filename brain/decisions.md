@@ -57,6 +57,30 @@ so CI tests tokenizer parity without the 11 MB Qwen3 tokenizer. Its embedding
 is scaled down (std 0.05) so the layers, not the tied embedding, drive the
 next token and greedy output varies.
 
+## Broadcast INIT-SIPI, no ACPI (2026-11-29)
+
+token0 does not parse the MADT, it only broadcasts: no ACPI tables to find
+and walk, and the start-up wait ends when
+CPUID's logical processor count has checked in (100 ms at most). The cost is
+on boards where CPUID's count is not the number of enabled cores: the wait
+runs to its limit, and disabled cores receive the INIT too.
+
+## Sleeping workers (2026-11-29)
+
+Spinning workers are the fastest barrier, but a chat waits for input most of
+the time and spinning keeps every host core at 100% under KVM. Workers halt
+after a few milliseconds idle and are woken by an IPI that the BSP sends only
+when someone sleeps, so generation pays nothing for it.
+
+## Memory bandwidth is the ceiling (2026-11-29)
+
+Decode streams all 616 MiB of weights per token. On the development machine
+(Ryzen 7 7800X3D, DDR5) one core decodes at about 62 tok/s and two to four
+reach about 96 tok/s, about 59 GB/s, close to the memory's limit; eight
+vCPUs are slower because they compete with the host's own threads. Speed
+work beyond this point means reading fewer bytes per token, not more
+compute.
+
 ## Sources
 
 - none

@@ -11,6 +11,7 @@ the kernel's options as words.
 | `n=N` | How many tokens `tokens=` generates (default 16); in the chat, the most per reply (default: the context) |
 | `think` | Start the chat with thinking on (as `/think`) |
 | `prompt=TEXT` | One chat turn with the rest of the command line as the message, then exit; must come last |
+| `threads=N` | Use at most N cores (default: all) |
 | `print_tokens` | Print each chat turn's prompt ids (`prompt ids: ...`) |
 | (none of `tokens=`, `prompt=`) | Boot into the [chat](chat.md) |
 
@@ -18,7 +19,7 @@ the kernel's options as words.
 `<bits>` is the f32 logit of that token as 16 hex digits, for exact
 comparison with `token0 reference`.
 
-Planned: `threads=`, `bench`.
+Planned: `bench`.
 
 ## Sources
 

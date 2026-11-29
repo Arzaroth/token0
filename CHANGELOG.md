@@ -17,6 +17,10 @@ All notable changes to this project are documented here. The format follows
 - Kernel: boots into a multi-turn chat over COM1, VGA and the PS/2
   keyboard, with Qwen3's template, `/clear`, `/think`, `/nothink`, `/halt`;
   `prompt=` runs one turn; `think` and `print_tokens` options.
+- Kernel: every core works on each token (matmuls by rows, attention by
+  heads) with bit-identical results; `threads=` caps the cores; idle cores
+  sleep until the next turn.
+- Kernel: boot time and prefill/decode tokens per second, timed with the TSC.
 - `token0 run`: boot the kernel with a model under QEMU.
 - `token0 encode` and `token0 reference`: the kernel's tokenizer and a numpy
   forward pass with the kernel's exact arithmetic, with greedy generation.

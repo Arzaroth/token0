@@ -5,9 +5,9 @@ into a language model. Power on, and a few milliseconds later Qwen3-0.6B is
 waiting for your first message: no Linux, no libc, no C, no drivers beyond a
 serial port, a VGA text screen and a PS/2 keyboard.
 
-> **Status: usable, single core.** The kernel boots into a multi-turn chat
-> with Qwen3-0.6B, bit-exact with the numpy reference. Every core and the
-> speed work land with M4 and M5 ([ROADMAP.md](ROADMAP.md)).
+> **Status: usable.** The kernel boots into a multi-turn chat with
+> Qwen3-0.6B on every core, bit-exact with the numpy reference. Speed work
+> and bootable media are next ([ROADMAP.md](ROADMAP.md)).
 
 ## Usage
 
@@ -17,16 +17,20 @@ token0 run models/qwen3-0.6b.t0                              # boot it under QEM
 ```
 
 ```
-token0 0.2.0  8 cores  AVX2  qwen3-0.6b q8_0  28 layers
-> what is the capital of france?
-The capital of France is Paris.
-[14 tokens, 96.4 tok/s]
+token0 0.1.0
+cpus: 4, threads 4
+model: 28 layers, dim 1024, vocab 151936, context 2048, 616 MiB
+ready: 230 ms after power-on, 25 ms in the kernel
+chat with the model; /help lists the commands
+> What is the capital of France?
+The capital of France is **Paris**.
+[9 tokens, 93.3 tok/s prefill, 104.3 tok/s decode, context 24/2048]
 >
 ```
 
-Options go on the Multiboot command line (`prompt=`, `max_tokens=`,
+Options go on the Multiboot command line (`prompt=`, `n=`, `ctx=`,
 `threads=`, `think`...), so the same kernel serves the interactive chat and
-scripted benchmarks.
+scripted runs ([brain/features/cmdline.md](brain/features/cmdline.md)).
 
 ## How it works
 

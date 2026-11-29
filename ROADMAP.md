@@ -63,17 +63,19 @@ in NASM.
 
 ## M4 - Every core
 
-- [ ] Wake APs with broadcast INIT-SIPI-SIPI through a real-mode trampoline,
+- [x] Wake APs with broadcast INIT-SIPI-SIPI through a real-mode trampoline,
       count them as they check in.
-- [ ] Job barrier: generation counter, one done flag per core on its own
+- [x] Job barrier: generation counter, one done flag per core on its own
       cache line, spin with `pause`. Matmuls split by output rows, attention
-      by query heads. Bit-identical results for any core count.
-- [ ] `threads=` option.
+      by query heads. Bit-identical results for any core count. Idle workers
+      halt and are woken by an IPI.
+- [x] `threads=` option.
 
 ## M5 - Speed
 
-- [ ] TSC calibrated against the PIT; tokens per second for prefill and
-      decode; `/bench`.
+- [x] TSC calibrated against the PIT; tokens per second for prefill and
+      decode after every reply; boot time.
+- [ ] `bench` mode: a fixed prompt, timings only, then exit.
 - [ ] Fused QKV and gate/up matmuls, prefetching, 4-row blocking.
 - [ ] AVX-512 VNNI path picked at boot when the CPU has it.
 - [ ] Benchmark against llama.cpp on the same machine and core counts.

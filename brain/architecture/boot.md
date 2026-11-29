@@ -15,12 +15,13 @@
    (CR0.EM off, MP on, CR4 OSFXSR, OSXMMEXCPT, OSXSAVE, XCR0 = x87|SSE|AVX,
    MXCSR default), then the IDT and `kmain`.
 
-## Exceptions
+## Interrupt table
 
-The 32 CPU exception vectors share one handler that prints the vector, error
-code, RIP and CR2 on the console, then writes `0x7F` to the debug-exit port
-(QEMU exits with status 255) and halts. Interrupts are never enabled, so no
-IRQ vectors exist.
+256 gates. The 32 CPU exception vectors share one handler that prints the
+vector, error code, RIP and CR2 on the console, then writes `0x7F` to the
+debug-exit port (QEMU exits with status 255) and halts. Vector `0x40` is the
+AP wake-up IPI ([smp.md](smp.md)); every other vector just returns. Only a
+sleeping AP ever has interrupts on.
 
 ## Command line
 
@@ -32,9 +33,13 @@ found at the start of a word, `cmdline_flag` tests for a bare word,
 
 ## After the banner
 
-`kmain` checks the CPU (AVX, AVX2, F16C, or a panic), sets up memory
-([memory.md](memory.md)), loads the model, prints its summary, then runs the
-mode the command line asks for.
+`kmain` checks the CPU (AVX, AVX2, F16C, or a panic), calibrates the TSC,
+sets up memory ([memory.md](memory.md)), wakes the other cores
+([smp.md](smp.md)), loads the model, prints its summary and
+`ready: <ms> ms after power-on, <ms> ms in the kernel`, then runs the mode
+the command line asks for. Under KVM the kernel's part is about 25 ms, 10 of
+them calibrating the TSC; the rest of the time since power-on is SeaBIOS and
+QEMU loading the 616 MiB module.
 
 ## Sources
 

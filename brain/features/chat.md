@@ -7,7 +7,7 @@ chat on COM1, the VGA screen and the PS/2 keyboard
 ```
 > What is the capital of France?
 The capital of France is **Paris**.
-[9 tokens, context 30/2048]
+[9 tokens, 93.3 tok/s prefill, 104.3 tok/s decode, context 30/2048]
 ```
 
 - **Input**: `read_line` polls COM1 and the keyboard together and echoes on
@@ -20,7 +20,8 @@ The capital of France is **Paris**.
   `<|endoftext|>`, `n=` tokens, or two positions before the context ends.
   The turn is then closed in the cache with `<|im_end|>` and a newline, so
   the next message continues the conversation. The status line gives the
-  tokens generated and the context used.
+  tokens generated, the prompt's prefill rate, the decode rate (TSC-timed,
+  printing included) and the context used.
 - **Context full**: a message that does not fit (with room for one token of
   reply) is refused with `context full: /clear starts over`.
 - **Output**: COM1 gets raw bytes, with LF sent as CRLF; VGA shows ASCII and

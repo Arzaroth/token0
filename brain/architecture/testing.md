@@ -26,7 +26,11 @@
 - **Chat** (`tests/test_chat.py`): pipes lines into COM1 and checks each
   reply against the reference running the same conversation (template,
   greedy generation, turn closing), the kernel's prompt ids against the host
-  tokenizer, the commands, line editing, CRLF, and the context limits.
+  tokenizer, the commands, line editing, CRLF, the context limits and the
+  timing lines.
+- **Cores** (`tests/test_smp.py`): the same bits with `-smp` 2, 3 and 8,
+  `threads=` capping, and APs that went to sleep waking for the next turn
+  (lines written half a second apart).
 
 ## Coverage
 

@@ -40,14 +40,16 @@ in NASM.
 
 ## M2 - Single-core inference
 
-- [ ] Multiboot memory map and module discovery, bump allocator for
+- [x] Multiboot memory map and module discovery, bump allocator for
       activations and the KV cache above the module.
-- [ ] Kernels: Q8_0 x int8 dot product (AVX2 `vpmaddubsw` with sign trick,
+- [x] Kernels: Q8_0 x int8 dot product (AVX2 `vpmaddubsw` with sign trick,
       F16C scales), RMSNorm, QK-norm, RoPE, softmax, SiLU, argmax. Decided:
-      vectorised polynomial exp, sin/cos computed once per position.
-- [ ] Forward pass with an f32 KV cache, head-major per layer.
-- [ ] `tokens=` on the command line: feed ids, greedy-generate, print ids;
-      boot test checks them against the reference on the tiny model.
+      vectorised polynomial exp; sin/cos from the file's RoPE table.
+- [x] Forward pass with an f32 KV cache, head-major per layer. Default
+      context 2048 (`ctx=`).
+- [x] `tokens=` on the command line: feed ids, greedy-generate, print ids;
+      boot test checks them against the reference on the tiny model, bit for
+      bit including the logits, and on Qwen3-0.6B with `TOKEN0_MODEL`.
 
 ## M3 - Tokenizer and chat
 

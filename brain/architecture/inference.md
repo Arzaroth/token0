@@ -1,9 +1,10 @@
 # Inference
 
-The kernel side lands with M2; the arithmetic it must reproduce is fixed now
-by the reference (`src/token0/reference.py`, `src/token0/quant.py`). All of it
-is float32 with separate multiply and add (no FMA), so numpy can repeat it bit
-for bit.
+`kernel/forward.asm` runs one token through the model with the AVX2 kernels
+in `kernel/math.asm`; `src/token0/reference.py` and `src/token0/quant.py` do
+the same arithmetic in numpy. All of it is float32 with separate multiply and
+add (no FMA) in fixed orders, so the two agree bit for bit
+(`tests/test_kernel.py` compares the logit bits of every generated token).
 
 ## Per token
 
@@ -37,6 +38,33 @@ for bit.
   with `ln 2` split in two, Cephes' degree-7 polynomial, `* 2^n` built from
   the exponent bits.
 
+## Kernel side
+
+- **State** (`kernel/model.asm`): the header's dimensions and absolute
+  pointers into module 0 live in the BSS; `layer_field(layer, field)` gives
+  the address of a layer's tensor. `model_init` allocates `x`, `xb`, `qkv`,
+  `att`, `gate/up`, `h`, `logits`, the int8 activation buffer and its scales,
+  the scores row, and the KV caches.
+- **KV cache**: f32, `[layer][kv head][position][head_dim]`, so attention
+  streams one contiguous run per kv head. Context = `ctx=` or 2048, capped by
+  the file's RoPE table. Qwen3-0.6B at 2048 takes 448 MiB for both caches.
+- **Matmul** (`matmul` = `quantize_act` + `matvec_rows`): rows
+  `[first, end)` so the work can be split across cores. Per group of four
+  blocks the four scales `f16(w) * x` are computed at once (`vcvtph2ps`),
+  then per block `vpsignb` (x takes w's sign), `vpabsb`, `vpmaddubsw`,
+  `vpmaddwd` with ones, `vcvtdq2ps`, `vmulps` by the broadcast scale,
+  `vaddps` into accumulator `ymm0..3`.
+- **quantize_act**: max of `|x|` per block, `d = max / 127`,
+  `1 / d` (0 when `d` is 0), `vcvtps2dq` (round to nearest even),
+  `vpackssdw`, `vpacksswb`, then `vpermd` to undo the per-lane interleave.
+- **attend**: scores, max, `vexp` over the row in chunks of 8 (the scores
+  buffer has 8 floats of slack), sequential sum, then the weighted sum of
+  values accumulated position by position.
+- **forward**: embedding row (`dequant_row`), per layer the steps above, the
+  q and k heads normalised and rotated in place in the QKV buffer, k and v
+  copied into the cache at `pos`, then the LM head; `pos` advances.
+
 ## Sources
 
-- `src/token0/reference.py`, `src/token0/quant.py`
+- `kernel/forward.asm`, `kernel/math.asm`, `kernel/model.asm`
+- `src/token0/reference.py`, `src/token0/quant.py`, `tests/test_kernel.py`

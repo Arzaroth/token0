@@ -5,8 +5,9 @@ into a language model. Power on, and a few milliseconds later Qwen3-0.6B is
 waiting for your first message: no Linux, no libc, no C, no drivers beyond a
 serial port, a VGA text screen and a PS/2 keyboard.
 
-> **Status: not usable yet.** The kernel boots to long mode and prints its
-> version; inference lands with M2 ([ROADMAP.md](ROADMAP.md)).
+> **Status: not usable yet.** The kernel runs Qwen3-0.6B on one core from
+> token ids given on the command line, bit-exact with the numpy reference;
+> the chat lands with M3 ([ROADMAP.md](ROADMAP.md)).
 
 ## Planned usage
 

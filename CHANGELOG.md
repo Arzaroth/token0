@@ -11,5 +11,8 @@ All notable changes to this project are documented here. The format follows
 - `token0 convert`: Qwen3 Hugging Face checkpoints to `.t0` model files
   (Q8_0 weights, tokenizer tables, RoPE table).
 - `token0 tiny`: a small random Qwen3-shaped checkpoint for tests.
+- Kernel: loads a `.t0` model passed as Multiboot module 0 and runs
+  Qwen3 inference on one core with AVX2; `tokens=`, `n=` and `ctx=` on the
+  command line generate greedily from token ids.
 - `token0 encode` and `token0 reference`: the kernel's tokenizer and a numpy
   forward pass with the kernel's exact arithmetic, with greedy generation.

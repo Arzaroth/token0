@@ -17,7 +17,12 @@
   against the `tokenizers` library on fuzzed ASCII text.
 - **Opt-in real model**: `TOKEN0_HF_DIR` points at a Qwen3 checkpoint
   directory (tokenizer parity with Qwen3's own tokenizer); `TOKEN0_MODEL` at
-  its `.t0` (kernel parity, from M2).
+  its `.t0` (kernel parity).
+- **Kernel parity** (`tests/test_kernel.py`): boots with the tiny model as
+  `-initrd`, `tokens=... n=12`, and compares every `gen <id> <bits>` line
+  with the reference's token and logit bits. Panics are tested by status 253
+  and message: no module, a foreign module, a wrong version, bad dimensions,
+  a truncated file.
 
 ## Coverage
 

@@ -25,9 +25,18 @@ IRQ vectors exist.
 ## Command line
 
 `kmain` reads the Multiboot command line (flag bit 2, field at offset 16) and
-keeps a pointer to it; `cmdline_has` tests for a word. Today `exit` ends the
-run right after the banner, for the boot test.
+keeps a pointer to it. `cmdline_value("key=")` returns the text after a key
+found at the start of a word, `cmdline_flag` tests for a bare word,
+`parse_u64` reads a decimal (`kernel/cmdline.asm`). Options are listed in
+[features/cmdline.md](../features/cmdline.md).
+
+## After the banner
+
+`kmain` checks the CPU (AVX, AVX2, F16C, or a panic), sets up memory
+([memory.md](memory.md)), loads the model, prints its summary, then runs the
+mode the command line asks for.
 
 ## Sources
 
-- `kernel/token0.asm`, `kernel/boot.asm`, `kernel/main.asm`, `kernel/bss.asm`
+- `kernel/token0.asm`, `kernel/boot.asm`, `kernel/main.asm`, `kernel/cmdline.asm`,
+  `kernel/bss.asm`

@@ -19,6 +19,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | How do I build, test or run it? | [stack.md](stack.md) |
 | How does the machine get from power-on to long mode? | [architecture/boot.md](architecture/boot.md) |
 | What memory is mapped, and how? | [architecture/boot.md](architecture/boot.md) |
+| Where do the weights and the KV cache live? | [architecture/memory.md](architecture/memory.md) |
 | What is in a `.t0` file? | [architecture/model-format.md](architecture/model-format.md) |
 | How is a Q8_0 dot product computed? | [architecture/inference.md](architecture/inference.md) |
 | How are the other cores used? | [architecture/smp.md](architecture/smp.md) |

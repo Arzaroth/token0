@@ -63,9 +63,8 @@ quantize_act:
     jnz .block
     ret
 
-; rdi = out f32, rsi = int8 values of row 0, rdx = f16 scales of row 0,
-; rcx = first row, r8 = end row, r9 = columns. Reads act_q and act_d.
-matvec_rows:
+%macro MATVEC_ROWS 2
+%1:
     push rbx
     push rbp
     push r12
@@ -104,9 +103,15 @@ matvec_rows:
     vmovdqu ymm6, [rbx + 32 * j]
     vpsignb ymm6, ymm6, ymm5
     vpabsb ymm5, ymm5
+%if %2
+    vpxor ymm8, ymm8, ymm8
+    vpdpbusd ymm8, ymm5, ymm6
+    vcvtdq2ps ymm5, ymm8
+%else
     vpmaddubsw ymm5, ymm5, ymm6
     vpmaddwd ymm5, ymm5, ymm15
     vcvtdq2ps ymm5, ymm5
+%endif
     vbroadcastss ymm7, [rsp + 4 * j]
     vmulps ymm5, ymm5, ymm7
     vaddps ymm %+ j, ymm %+ j, ymm5
@@ -135,6 +140,16 @@ matvec_rows:
     pop rbp
     pop rbx
     ret
+%endmacro
+
+; rdi = out f32, rsi = int8 values of row 0, rdx = f16 scales of row 0,
+; rcx = first row, r8 = end row, r9 = columns. Reads act_q and act_d.
+; Both versions produce the same int32 lane sums, so the same bits.
+matvec_rows:
+    jmp [matvec_impl]
+
+MATVEC_ROWS matvec_rows_avx2, 0
+MATVEC_ROWS matvec_rows_vnni, 1
 
 ; rdi = out, rsi = int8 values, rdx = f16 scales, rcx = rows, r8 = columns,
 ; r9 = input vector. out = W @ x, rows split across the workers.

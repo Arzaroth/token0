@@ -44,7 +44,7 @@ def test_kernel_matches_the_reference_bit_for_bit(kernel, tiny_model, tiny_model
 def test_model_summary_is_printed(kernel, tiny_model_path):
     out = boot("tokens=1 n=1", initrd=tiny_model_path)
     assert b"model: 2 layers, dim 256, vocab 495, context 128" in out.stdout
-    assert b"cpus: 1, threads 1" in out.stdout
+    assert b"cpus: 1, threads 1, " in out.stdout
 
 
 def test_context_option_is_capped_by_the_file(kernel, tiny_model_path):
@@ -191,3 +191,10 @@ def test_bench_reports_both_rates(kernel, tiny_model_path):
 
 def test_bench_longer_than_the_context_panics(kernel, tiny_model_path):
     assert b"needs more context" in panic("ctx=32 bench=30,8", tiny_model_path)
+
+
+def test_vnni_and_avx2_give_the_same_bits(kernel, tiny_model_path):
+    runs = [boot(f"{opt} tokens=4,5,6 n=6", initrd=tiny_model_path) for opt in ("", "novnni")]
+    assert b", AVX2" in runs[1].stdout
+    gens = [re.findall(rb"gen \d+ [0-9a-f]+", r.stdout) for r in runs]
+    assert len(gens[0]) == 6 and gens[0] == gens[1]

@@ -471,6 +471,10 @@ smp_print:
     call puts
     mov rdi, [n_workers]
     call put_dec
+    mov rsi, str_simd
+    call puts
+    mov rsi, [simd_name]
+    call puts
     cmp byte [x2apic], 0
     je .done
     mov rsi, str_x2apic_on
@@ -484,3 +488,4 @@ str_opt_x2apic:  db "x2apic", 0
 str_x2apic_on:   db ", x2APIC", 0
 str_cpus:        db "cpus: ", 0
 str_threads:     db ", threads ", 0
+str_simd:        db ", ", 0

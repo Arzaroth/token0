@@ -104,3 +104,5 @@ t_start:        resq 1
 t_prefilled:    resq 1
 t_decoded:      resq 1
 x2apic:         resb 1
+matvec_impl:    resq 1
+simd_name:      resq 1

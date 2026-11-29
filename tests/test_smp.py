@@ -55,7 +55,7 @@ def test_single_thread_model_still_matches(kernel, tiny_model, tiny_model_path):
 
 def test_x2apic_mode_gives_the_same_bits(kernel, tiny_model, tiny_model_path):
     out = boot("x2apic tokens=5,6,7 n=4", initrd=tiny_model_path, smp=4, cpu_extra="+x2apic")
-    assert b"cpus: 4, threads 4, x2APIC" in out.stdout
+    assert b"cpus: 4, threads 4, " in out.stdout and b", x2APIC" in out.stdout
     got = [(int(t), int(b, 16)) for t, b in re.findall(rb"gen (\d+) ([0-9a-f]+)", out.stdout)]
     assert got == reference_tokens(tiny_model, [5, 6, 7], 4)
 

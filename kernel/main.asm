@@ -46,6 +46,7 @@ kmain:
     xor edi, edi
     jmp qemu_exit
 .run:
+    call simd_select
     call tsc_calibrate
     call mem_init
     call smp_init
@@ -114,6 +115,29 @@ cpu_check:
 .missing:
     mov rsi, str_no_avx2
     jmp panic
+
+; Picks the matvec loop: VNNI when CPUID has AVX512F, AVX512VL and
+; AVX512_VNNI and the command line does not say novnni.
+simd_select:
+    push rbx
+    mov qword [matvec_impl], matvec_rows_avx2
+    mov qword [simd_name], str_avx2
+    mov eax, 7
+    xor ecx, ecx
+    cpuid
+    and ebx, (1 << 31) | (1 << 16)
+    cmp ebx, (1 << 31) | (1 << 16)
+    jne .chosen
+    test ecx, 1 << 11
+    jz .chosen
+    mov rsi, str_opt_novnni
+    call cmdline_flag
+    jc .chosen
+    mov qword [matvec_impl], matvec_rows_vnni
+    mov qword [simd_name], str_vnni
+.chosen:
+    pop rbx
+    ret
 
 ; rsi = comma-separated token ids. Feeds them, then greedy-generates n= tokens
 ; (default 16), printing "gen <id> <logit bits>" per token.
@@ -314,3 +338,6 @@ str_ready_kernel: db " ms after power-on, ", 0
 str_ready_end:    db " ms in the kernel", 10, 0
 str_no_multiboot: db "not booted by a Multiboot loader", 0
 str_no_avx2:      db "this CPU lacks AVX2 or F16C", 0
+str_opt_novnni:   db "novnni", 0
+str_avx2:         db "AVX2", 0
+str_vnni:         db "AVX-512 VNNI", 0

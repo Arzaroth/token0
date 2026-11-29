@@ -117,7 +117,8 @@ entry64:
     hlt
     jmp .halt
 
-; Every core runs this: x87, SSE and AVX state on, XCR0 = x87|SSE|AVX.
+; Every core runs this: x87, SSE and AVX state on, plus the AVX-512 state
+; when the CPU has it (EVEX-encoded VNNI on ymm needs it).
 cpu_enable_simd:
     mov rax, cr0
     and rax, ~CR0_EM
@@ -126,8 +127,22 @@ cpu_enable_simd:
     mov rax, cr4
     or rax, CR4_OSFXSR | CR4_OSXMMEXCPT | CR4_OSXSAVE
     mov cr4, rax
-    xor ecx, ecx
+    push rbx
     mov eax, 7
+    xor ecx, ecx
+    cpuid
+    mov r8d, 7
+    test ebx, 1 << 16
+    jz .xcr0
+    mov eax, 0xD
+    xor ecx, ecx
+    cpuid
+    and eax, 0xE0
+    or r8d, eax
+.xcr0:
+    pop rbx
+    mov eax, r8d
+    xor ecx, ecx
     xor edx, edx
     xsetbv
     fninit

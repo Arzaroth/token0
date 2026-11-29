@@ -1,0 +1,314 @@
+; Every core: INIT-SIPI-SIPI through a real-mode trampoline, then a job loop.
+; The BSP publishes a job by bumping job_gen; each worker runs its share and
+; writes the generation into its own cache line of done_flags.
+
+TRAMPOLINE      equ 0x8000
+MAX_CPUS        equ 64
+AP_STACK        equ 0x8000
+LAPIC_BASE_MSR  equ 0x1B
+LAPIC_EOI       equ 0xB0
+LAPIC_SVR       equ 0xF0
+LAPIC_ICR_LO    equ 0x300
+LAPIC_ICR_HI    equ 0x310
+ICR_PENDING     equ 1 << 12
+ICR_ALL_BUT_ME  equ 0xC4000
+IPI_INIT        equ ICR_ALL_BUT_ME | 0x500
+IPI_STARTUP     equ ICR_ALL_BUT_ME | 0x600 | (TRAMPOLINE >> 12)
+WAKE_VECTOR     equ 0x40
+SPURIOUS_VECTOR equ 0xFF
+IPI_WAKE        equ ICR_ALL_BUT_ME | WAKE_VECTOR
+SPINS_BEFORE_HLT equ 1 << 20
+PIT_HZ          equ 1193182
+
+%define TR(x) (TRAMPOLINE + (x) - trampoline)
+
+; ---------------------------------------------------------------- trampoline
+
+bits 16
+trampoline:
+    cli
+    cld
+    xor ax, ax
+    mov ds, ax
+    o32 lgdt [TR(tramp_gdt_ptr)]
+    mov eax, cr0
+    or eax, 1
+    mov cr0, eax
+    jmp dword SEL_CODE32:TR(tramp32)
+bits 32
+tramp32:
+    mov ax, SEL_DATA
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov eax, cr4
+    or eax, CR4_PAE
+    mov cr4, eax
+    mov eax, pml4
+    mov cr3, eax
+    mov ecx, EFER_MSR
+    rdmsr
+    or eax, EFER_LME
+    wrmsr
+    mov eax, cr0
+    or eax, CR0_PG
+    mov cr0, eax
+    jmp SEL_CODE64:ap_entry64
+align 4
+tramp_gdt_ptr:
+    dw gdt_end - gdt - 1
+    dd gdt
+trampoline_end:
+bits 64
+
+; ---------------------------------------------------------------- timing
+
+; edi = PIT ticks (< 65536). Busy-waits on PIT channel 2.
+pit_wait:
+    in al, 0x61
+    and al, 0xFC
+    or al, 1
+    out 0x61, al
+    mov al, 0xB0
+    out 0x43, al
+    mov eax, edi
+    out 0x42, al
+    mov al, ah
+    out 0x42, al
+    in al, 0x61
+    and al, 0xFE
+    out 0x61, al
+    or al, 1
+    out 0x61, al
+.wait:
+    in al, 0x61
+    test al, 0x20
+    jz .wait
+    ret
+
+; ---------------------------------------------------------------- LAPIC
+
+; esi = ICR low word. Sends it and waits until delivered.
+lapic_send:
+    mov rdx, [lapic]
+    mov dword [rdx + LAPIC_ICR_HI], 0
+    mov [rdx + LAPIC_ICR_LO], esi
+.wait:
+    pause
+    test dword [rdx + LAPIC_ICR_LO], ICR_PENDING
+    jnz .wait
+    ret
+
+lapic_enable:
+    mov rdx, [lapic]
+    mov dword [rdx + LAPIC_SVR], 0x100 | SPURIOUS_VECTOR
+    ret
+
+wake_isr:
+    push rax
+    mov rax, [lapic]
+    mov dword [rax + LAPIC_EOI], 0
+    pop rax
+    iretq
+
+spurious_isr:
+    iretq
+
+; ---------------------------------------------------------------- start-up
+
+smp_init:
+    push rbx
+    mov qword [n_workers], 1
+    mov ecx, LAPIC_BASE_MSR
+    rdmsr
+    shl rdx, 32
+    or rax, rdx
+    and rax, ~0xFFF
+    mov [lapic], rax
+    call lapic_enable
+
+    mov rdi, MAX_CPUS * AP_STACK
+    call alloc
+    mov [ap_stacks], rax
+    mov rdi, MAX_CPUS * 64
+    call alloc
+    mov [done_flags], rax
+
+    mov rsi, trampoline
+    mov rdi, TRAMPOLINE
+    mov ecx, trampoline_end - trampoline
+    rep movsb
+
+    mov esi, IPI_INIT
+    call lapic_send
+    mov edi, PIT_HZ / 100
+    call pit_wait
+    mov esi, IPI_STARTUP
+    call lapic_send
+    mov edi, PIT_HZ / 5000
+    call pit_wait
+    mov esi, IPI_STARTUP
+    call lapic_send
+    mov ebx, 10
+.settle:
+    mov edi, PIT_HZ / 100
+    call pit_wait
+    dec ebx
+    jnz .settle
+
+    mov rax, [ap_online]
+    inc rax
+    mov [cpus], rax
+    mov rbx, rax
+    mov rsi, str_opt_threads
+    call cmdline_value
+    test rax, rax
+    jz .threads
+    mov rsi, rax
+    call parse_u64
+    test rax, rax
+    jz .threads
+    cmp rax, rbx
+    jae .threads
+    mov rbx, rax
+.threads:
+    mov [n_workers], rbx
+    lock inc qword [workers_set]
+    pop rbx
+    ret
+
+; An AP arrives here in long mode on the kernel's page tables.
+ap_entry64:
+    mov ax, SEL_DATA
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov eax, 1
+    lock xadd [ap_next_id], eax
+    cmp eax, MAX_CPUS - 1
+    jae .park
+    mov r14d, eax
+    lea rsp, [rax + 1]
+    imul rsp, rsp, AP_STACK
+    add rsp, [ap_stacks]
+    call cpu_enable_simd
+    lidt [idt_ptr]
+    call lapic_enable
+    lock inc qword [ap_online]
+.wait_set:
+    pause
+    cmp qword [workers_set], 0
+    je .wait_set
+    lea rax, [r14 + 1]
+    cmp rax, [n_workers]
+    jae .park
+    xor r15d, r15d
+.idle:
+    xor ebx, ebx
+.spin:
+    mov rax, [job_gen]
+    cmp rax, r15
+    jne .run
+    pause
+    inc ebx
+    cmp ebx, SPINS_BEFORE_HLT
+    jb .spin
+    lock inc qword [sleepers]
+    mov rax, [job_gen]
+    cmp rax, r15
+    jne .awake
+    sti
+    hlt
+    cli
+.awake:
+    lock dec qword [sleepers]
+    jmp .idle
+.run:
+    mov r15, rax
+    lea rdi, [r14 + 1]
+    mov rsi, [n_workers]
+    call [job_fn]
+    mov rax, r14
+    shl rax, 6
+    add rax, [done_flags]
+    mov [rax], r15
+    jmp .idle
+.park:
+    cli
+    hlt
+    jmp .park
+
+; rdi = job function, called as fn(worker, workers) on every worker.
+; Returns when all of them are done.
+dispatch:
+    push rbx
+    mov [job_fn], rdi
+    mov rbx, [n_workers]
+    cmp rbx, 1
+    je .alone
+    lock inc qword [job_gen]
+    cmp qword [sleepers], 0
+    je .run
+    mov esi, IPI_WAKE
+    call lapic_send
+.run:
+    xor edi, edi
+    mov rsi, rbx
+    call [job_fn]
+    mov rax, [job_gen]
+    mov rdx, [done_flags]
+    mov ecx, 1
+.wait:
+    cmp rcx, rbx
+    jae .done
+    cmp [rdx], rax
+    je .next
+    pause
+    jmp .wait
+.next:
+    add rdx, 64
+    inc rcx
+    jmp .wait
+.done:
+    pop rbx
+    ret
+.alone:
+    xor edi, edi
+    mov esi, 1
+    call [job_fn]
+    pop rbx
+    ret
+
+; rdi = worker, rsi = workers, rdx = total. Returns rax = first, rdx = end
+; of this worker's share [total * w / n, total * (w + 1) / n).
+share:
+    mov r8, rdx
+    mov r9, rsi
+    mov rax, r8
+    imul rax, rdi
+    xor edx, edx
+    div r9
+    mov r10, rax
+    lea rax, [rdi + 1]
+    imul rax, r8
+    xor edx, edx
+    div r9
+    mov rdx, rax
+    mov rax, r10
+    ret
+
+smp_print:
+    mov rsi, str_cpus
+    call puts
+    mov rdi, [cpus]
+    call put_dec
+    mov rsi, str_threads
+    call puts
+    mov rdi, [n_workers]
+    call put_dec
+    call put_newline
+    ret
+
+str_opt_threads: db "threads=", 0
+str_cpus:        db "cpus: ", 0
+str_threads:     db ", threads ", 0

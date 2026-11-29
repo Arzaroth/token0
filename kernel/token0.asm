@@ -31,6 +31,7 @@ mb_header:
 %include "console.asm"
 %include "cmdline.asm"
 %include "memory.asm"
+%include "smp.asm"
 %include "math.asm"
 %include "model.asm"
 %include "forward.asm"

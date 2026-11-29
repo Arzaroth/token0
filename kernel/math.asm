@@ -137,22 +137,28 @@ matvec_rows:
     ret
 
 ; rdi = out, rsi = int8 values, rdx = f16 scales, rcx = rows, r8 = columns,
-; r9 = input vector. out = W @ x.
+; r9 = input vector. out = W @ x, rows split across the workers.
 matmul:
-    push rdi
-    push rsi
-    push rdx
-    push rcx
-    push r8
+    mov [mm_out], rdi
+    mov [mm_q], rsi
+    mov [mm_d], rdx
+    mov [mm_rows], rcx
+    mov [mm_cols], r8
     mov rdi, r9
     mov rsi, r8
     call quantize_act
-    pop r9
-    pop r8
-    pop rdx
-    pop rsi
-    pop rdi
-    xor ecx, ecx
+    mov rdi, job_matvec
+    jmp dispatch
+
+job_matvec:
+    mov rdx, [mm_rows]
+    call share
+    mov rcx, rax
+    mov r8, rdx
+    mov rdi, [mm_out]
+    mov rsi, [mm_q]
+    mov rdx, [mm_d]
+    mov r9, [mm_cols]
     jmp matvec_rows
 
 ; rdi = out, rsi = x, rdx = f32 weights, rcx = n (multiple of 8).

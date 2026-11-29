@@ -152,12 +152,22 @@ exc_stub_table:
 %assign v v + 1
 %endrep
 
+; Exceptions 0-31, the AP wake-up IPI, and spurious interrupts everywhere else.
 idt_init:
-    mov rdi, idt
-    mov rsi, exc_stub_table
-    mov ecx, 32
+    xor ecx, ecx
 .loop:
-    mov rax, [rsi]
+    mov rax, spurious_isr
+    cmp ecx, 32
+    jae .not_exception
+    mov rax, [exc_stub_table + rcx * 8]
+.not_exception:
+    cmp ecx, WAKE_VECTOR
+    jne .gate
+    mov rax, wake_isr
+.gate:
+    mov rdi, rcx
+    shl rdi, 4
+    add rdi, idt
     mov [rdi], ax
     mov word [rdi + 2], SEL_CODE64
     mov word [rdi + 4], 0x8E00
@@ -166,14 +176,14 @@ idt_init:
     shr rax, 16
     mov [rdi + 8], eax
     mov dword [rdi + 12], 0
-    add rdi, 16
-    add rsi, 8
-    loop .loop
+    inc ecx
+    cmp ecx, 256
+    jb .loop
     lidt [idt_ptr]
     ret
 
 idt_ptr:
-    dw 32 * 16 - 1
+    dw 256 * 16 - 1
     dq idt
 
 exc_common:

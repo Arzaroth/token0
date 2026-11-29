@@ -3,7 +3,7 @@
 pml4:       resb 4096
 pdpt:       resb 4096
 page_dirs:  resb MAPPED_GIB * 4096
-idt:        resb 32 * 16
+idt:        resb 256 * 16
             alignb 64
 stack:      resb STACK_SIZE
 stack_top:
@@ -73,3 +73,25 @@ think_mode:     resb 1
 last_cr:        resb 1
 ps2_shift:      resb 1
 ps2_e0:         resb 1
+
+lapic:          resq 1
+ap_stacks:      resq 1
+ap_next_id:     resd 1
+                alignb 8
+ap_online:      resq 1
+cpus:           resq 1
+n_workers:      resq 1
+workers_set:    resq 1
+sleepers:       resq 1
+done_flags:     resq 1
+job_fn:         resq 1
+                alignb 64
+job_gen:        resq 1
+                alignb 64
+mm_out:         resq 1
+mm_q:           resq 1
+mm_d:           resq 1
+mm_rows:        resq 1
+mm_cols:        resq 1
+cur_layer:      resq 1
+scores_stride:  resq 1

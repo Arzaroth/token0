@@ -33,6 +33,8 @@ kmain:
 .run:
     call cpu_check
     call mem_init
+    call smp_init
+    call smp_print
     call model_init
     call model_print
     mov rsi, str_opt_tokens

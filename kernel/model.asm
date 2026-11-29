@@ -179,8 +179,11 @@ model_init:
     call alloc
     mov [act_d], rax
     mov rdi, [ctx]
-    add rdi, 8
+    add rdi, 8 + 15
+    and rdi, ~15
     shl rdi, 2
+    mov [scores_stride], rdi
+    imul rdi, [n_workers]
     call alloc
     mov [scores], rax
 

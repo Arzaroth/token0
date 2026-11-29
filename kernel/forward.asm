@@ -108,35 +108,9 @@ forward:
     cmp r14, [n_kv_heads]
     jb .store_kv
 
-    xor r14d, r14d
-.head:
-    mov rax, r14
-    xor edx, edx
-    div qword [kv_group]
-    imul rax, [ctx]
-    imul rax, [head_dim]
-    shl rax, 2
-    mov rcx, rbx
-    imul rcx, [kv_layer_bytes]
-    add rax, rcx
-    mov rdx, rax
-    add rdx, [k_cache]
-    mov rcx, rax
-    add rcx, [v_cache]
-    mov rax, r14
-    imul rax, [head_dim]
-    shl rax, 2
-    mov rsi, rax
-    add rsi, [qkv_buf]
-    mov rdi, rax
-    add rdi, [att_buf]
-    mov r8, [pos]
-    inc r8
-    mov r9, [scores]
-    call attend
-    inc r14
-    cmp r14, [n_heads]
-    jb .head
+    mov [cur_layer], rbx
+    mov rdi, job_attend
+    call dispatch
 
     mov rdi, rbx
     mov rsi, L_O_Q
@@ -249,4 +223,53 @@ forward:
     lea r12, [r12 + rax * 4]
     dec rbp
     jnz .norm_rope_heads
+    ret
+
+; Attention for this worker's share of the query heads in layer cur_layer.
+job_attend:
+    push rbx
+    push r12
+    push r13
+    mov r12, rdi
+    mov rdx, [n_heads]
+    call share
+    mov rbx, rax
+    mov r13, rdx
+    mov rax, [scores_stride]
+    imul rax, r12
+    add rax, [scores]
+    mov r12, rax
+.head:
+    cmp rbx, r13
+    jae .done
+    mov rax, rbx
+    xor edx, edx
+    div qword [kv_group]
+    imul rax, [ctx]
+    imul rax, [head_dim]
+    shl rax, 2
+    mov rcx, [cur_layer]
+    imul rcx, [kv_layer_bytes]
+    add rax, rcx
+    mov rdx, rax
+    add rdx, [k_cache]
+    mov rcx, rax
+    add rcx, [v_cache]
+    mov rax, rbx
+    imul rax, [head_dim]
+    shl rax, 2
+    mov rsi, rax
+    add rsi, [qkv_buf]
+    mov rdi, rax
+    add rdi, [att_buf]
+    mov r8, [pos]
+    inc r8
+    mov r9, r12
+    call attend
+    inc rbx
+    jmp .head
+.done:
+    pop r13
+    pop r12
+    pop rbx
     ret

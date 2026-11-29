@@ -43,6 +43,7 @@ def test_kernel_matches_the_reference_bit_for_bit(kernel, tiny_model, tiny_model
 def test_model_summary_is_printed(kernel, tiny_model_path):
     out = boot("tokens=1 n=1", initrd=tiny_model_path)
     assert b"model: 2 layers, dim 256, vocab 495, context 128" in out.stdout
+    assert b"cpus: 1, threads 1" in out.stdout
 
 
 def test_context_option_is_capped_by_the_file(kernel, tiny_model_path):

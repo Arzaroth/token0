@@ -103,3 +103,4 @@ t_boot:         resq 1
 t_start:        resq 1
 t_prefilled:    resq 1
 t_decoded:      resq 1
+x2apic:         resb 1

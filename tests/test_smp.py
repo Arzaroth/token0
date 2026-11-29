@@ -25,12 +25,16 @@ def test_threads_option_caps_the_workers(kernel, tiny_model_path):
     assert CPUS.search(out.stdout).groups() == (b"2", b"2")
 
 
-def test_sleeping_cores_wake_for_the_next_turn(kernel, tiny_model, tiny_model_path):
+@pytest.mark.parametrize("apic", ["", "x2apic"])
+def test_sleeping_cores_wake_for_the_next_turn(kernel, tiny_model, tiny_model_path, apic):
+    accel = [*qemu_accel()]
+    if apic:
+        accel[-1] += ",+x2apic"
     cmd = [
-        "qemu-system-x86_64", *qemu_accel(), "-m", "512M", "-smp", "4",
+        "qemu-system-x86_64", *accel, "-m", "512M", "-smp", "4",
         "-display", "none", "-serial", "stdio", "-monitor", "none", "-no-reboot",
         "-device", "isa-debug-exit,iobase=0xf4,iosize=4",
-        "-kernel", str(KERNEL), "-initrd", str(tiny_model_path), "-append", "n=4",
+        "-kernel", str(KERNEL), "-initrd", str(tiny_model_path), "-append", f"{apic} n=4",
     ]  # fmt: skip
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as qemu:
         assert qemu.stdin is not None
@@ -47,3 +51,15 @@ def test_single_thread_model_still_matches(kernel, tiny_model, tiny_model_path):
     assert kernel_tokens(tiny_model_path, [3, 2, 1], 4) == reference_tokens(
         tiny_model, [3, 2, 1], 4
     )
+
+
+def test_x2apic_mode_gives_the_same_bits(kernel, tiny_model, tiny_model_path):
+    out = boot("x2apic tokens=5,6,7 n=4", initrd=tiny_model_path, smp=4, cpu_extra="+x2apic")
+    assert b"cpus: 4, threads 4, x2APIC" in out.stdout
+    got = [(int(t), int(b, 16)) for t, b in re.findall(rb"gen (\d+) ([0-9a-f]+)", out.stdout)]
+    assert got == reference_tokens(tiny_model, [5, 6, 7], 4)
+
+
+def test_one_core_per_socket_is_counted(kernel, tiny_model_path):
+    out = boot("tokens=1 n=1", initrd=tiny_model_path, smp="4,sockets=4,cores=1,threads=1")
+    assert CPUS.search(out.stdout).groups() == (b"4", b"4")

@@ -19,13 +19,17 @@ def boot(
     *,
     initrd: Path | None = None,
     memory: str = "512M",
-    smp: int = 1,
+    smp: int | str = 1,
     stdin: bytes = b"",
     timeout: float = 60,
+    cpu_extra: str = "",
 ) -> subprocess.CompletedProcess[bytes]:
+    accel = qemu_accel()
+    if cpu_extra:
+        accel[-1] += "," + cpu_extra
     cmd = [
         "qemu-system-x86_64",
-        *qemu_accel(),
+        *accel,
         "-m", memory,
         "-smp", str(smp),
         "-display", "none",

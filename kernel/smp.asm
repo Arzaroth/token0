@@ -6,6 +6,15 @@ TRAMPOLINE      equ 0x8000
 MAX_CPUS        equ 64
 AP_STACK        equ 0x8000
 LAPIC_BASE_MSR  equ 0x1B
+APIC_ENABLE     equ 1 << 11
+APIC_X2         equ 1 << 10
+X2APIC_EOI      equ 0x80B
+X2APIC_SVR      equ 0x80F
+X2APIC_ICR      equ 0x830
+CR0_PE_ET       equ 0x11
+PIT_SPIN_LIMIT  equ 1 << 24
+SETTLE_MS_MAX   equ 100
+SETTLE_STABLE   equ 10
 LAPIC_EOI       equ 0xB0
 LAPIC_SVR       equ 0xF0
 LAPIC_ICR_LO    equ 0x300
@@ -31,8 +40,7 @@ trampoline:
     xor ax, ax
     mov ds, ax
     o32 lgdt [TR(tramp_gdt_ptr)]
-    mov eax, cr0
-    or eax, 1
+    mov eax, CR0_PE_ET
     mov cr0, eax
     jmp dword SEL_CODE32:TR(tramp32)
 bits 32
@@ -63,7 +71,8 @@ bits 64
 
 ; ---------------------------------------------------------------- timing
 
-; edi = PIT ticks (< 65536). Busy-waits on PIT channel 2.
+; edi = PIT ticks (< 65536). Busy-waits on PIT channel 2, giving up after a
+; bounded number of polls on boards where the 8254 is gated off.
 pit_wait:
     in al, 0x61
     and al, 0xFC
@@ -80,16 +89,28 @@ pit_wait:
     out 0x61, al
     or al, 1
     out 0x61, al
+    mov ecx, PIT_SPIN_LIMIT
 .wait:
     in al, 0x61
     test al, 0x20
-    jz .wait
+    jnz .done
+    dec ecx
+    jnz .wait
+.done:
     ret
 
 ; ---------------------------------------------------------------- LAPIC
 
 ; esi = ICR low word. Sends it and waits until delivered.
 lapic_send:
+    cmp byte [x2apic], 0
+    je .mmio
+    mov ecx, X2APIC_ICR
+    mov eax, esi
+    xor edx, edx
+    wrmsr
+    ret
+.mmio:
     mov rdx, [lapic]
     mov dword [rdx + LAPIC_ICR_HI], 0
     mov [rdx + LAPIC_ICR_LO], esi
@@ -99,15 +120,41 @@ lapic_send:
     jnz .wait
     ret
 
+; Software-enables this core's APIC, in x2APIC mode when the BSP uses it.
 lapic_enable:
+    cmp byte [x2apic], 0
+    je .mmio
+    mov ecx, LAPIC_BASE_MSR
+    rdmsr
+    or eax, APIC_ENABLE | APIC_X2
+    wrmsr
+    mov ecx, X2APIC_SVR
+    mov eax, 0x100 | SPURIOUS_VECTOR
+    xor edx, edx
+    wrmsr
+    ret
+.mmio:
     mov rdx, [lapic]
     mov dword [rdx + LAPIC_SVR], 0x100 | SPURIOUS_VECTOR
     ret
 
 wake_isr:
     push rax
+    push rcx
+    push rdx
+    cmp byte [x2apic], 0
+    je .mmio
+    mov ecx, X2APIC_EOI
+    xor eax, eax
+    xor edx, edx
+    wrmsr
+    jmp .done
+.mmio:
     mov rax, [lapic]
     mov dword [rax + LAPIC_EOI], 0
+.done:
+    pop rdx
+    pop rcx
     pop rax
     iretq
 
@@ -121,6 +168,30 @@ smp_init:
     mov qword [n_workers], 1
     mov ecx, LAPIC_BASE_MSR
     rdmsr
+    or eax, APIC_ENABLE
+    mov rsi, str_opt_x2apic
+    push rax
+    push rdx
+    call cmdline_flag
+    pop rdx
+    pop rax
+    jnc .mode
+    mov r8d, eax
+    mov eax, 1
+    push rbx
+    push rdx
+    cpuid
+    pop rdx
+    pop rbx
+    test ecx, 1 << 21
+    mov eax, r8d
+    jz .mode
+    or eax, APIC_X2
+.mode:
+    mov ecx, LAPIC_BASE_MSR
+    wrmsr
+    test eax, APIC_X2
+    setnz byte [x2apic]
     shl rdx, 32
     or rax, rdx
     and rax, ~0xFFF
@@ -133,6 +204,10 @@ smp_init:
     mov rdi, MAX_CPUS * 64
     call alloc
     mov [done_flags], rax
+    mov rdi, rax
+    xor eax, eax
+    mov ecx, MAX_CPUS * 64 / 8
+    rep stosq
 
     mov rsi, trampoline
     mov rdi, TRAMPOLINE
@@ -153,25 +228,48 @@ smp_init:
     mov eax, 1
     cpuid
     shr ebx, 16
-    movzx r8d, bl
+    movzx r12d, bl
     test edx, 1 << 28
     jnz .expected
-    mov r8d, 1
+    xor r12d, r12d
 .expected:
+    cmp r12d, 1
+    ja .target
+    xor r12d, r12d
+.target:
     pop rbx
-    mov ebx, 100
+    push r12
+    push r13
+    mov ebx, SETTLE_MS_MAX
+    xor r13d, r13d
+    mov rsi, [ap_online]
 .settle:
-    mov rax, [ap_online]
-    inc rax
-    cmp rax, r8
-    jae .settled
-    push r8
+    push rsi
     mov edi, PIT_HZ / 1000
     call pit_wait
-    pop r8
+    pop rsi
+    mov rax, [ap_online]
+    lea rcx, [rax + 1]
+    test r12, r12
+    jz .stable
+    cmp rcx, r12
+    jae .settled
+.stable:
+    cmp rax, rsi
+    mov rsi, rax
+    je .same
+    xor r13d, r13d
+    jmp .tick
+.same:
+    inc r13d
+    cmp r13d, SETTLE_STABLE
+    jae .settled
+.tick:
     dec ebx
     jnz .settle
 .settled:
+    pop r13
+    pop r12
 
     mov rax, [ap_online]
     inc rax
@@ -373,9 +471,16 @@ smp_print:
     call puts
     mov rdi, [n_workers]
     call put_dec
+    cmp byte [x2apic], 0
+    je .done
+    mov rsi, str_x2apic_on
+    call puts
+.done:
     call put_newline
     ret
 
 str_opt_threads: db "threads=", 0
+str_opt_x2apic:  db "x2apic", 0
+str_x2apic_on:   db ", x2APIC", 0
 str_cpus:        db "cpus: ", 0
 str_threads:     db ", threads ", 0

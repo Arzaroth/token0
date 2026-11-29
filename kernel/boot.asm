@@ -67,6 +67,9 @@ entry32:
     jb .pd_loop
 
 enter_long_mode:
+    mov eax, cr0
+    and eax, ~((1 << 30) | (1 << 29))
+    mov cr0, eax
     lgdt [gdt_ptr]
     mov eax, cr4
     or eax, CR4_PAE

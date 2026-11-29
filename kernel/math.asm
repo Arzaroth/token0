@@ -63,6 +63,8 @@ quantize_act:
     jnz .block
     ret
 
+PREFETCH_AHEAD  equ 2048
+
 %macro MATVEC_ROWS 2
 %1:
     push rbx
@@ -94,6 +96,8 @@ quantize_act:
     vxorps ymm2, ymm2, ymm2
     vxorps ymm3, ymm3, ymm3
 .group:
+    prefetcht0 [rsi + PREFETCH_AHEAD]
+    prefetcht0 [rsi + PREFETCH_AHEAD + 64]
     vcvtph2ps xmm4, [rdx]
     vmulps xmm4, xmm4, [rbp]
     vmovups [rsp], xmm4

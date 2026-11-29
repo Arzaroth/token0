@@ -1,0 +1,132 @@
+import re
+
+import numpy as np
+import pytest
+from conftest import boot
+
+from token0 import bpe
+from token0.reference import Reference
+
+PROMPT_IDS = re.compile(rb"prompt ids: ([0-9 ]+)")
+
+
+def run_chat(model_path, lines: list[str], append: str = "", memory: str = "512M"):
+    stdin = "".join(line + "\n" for line in [*lines, "/halt"]).encode()
+    out = boot(append, initrd=model_path, stdin=stdin, memory=memory, timeout=120)
+    assert out.returncode == 1, out.stdout.decode(errors="replace")
+    return out.stdout.replace(b"\r\n", b"\n")
+
+
+def reference_chat(model, messages: list[str], n: int, think: bool = False) -> list[bytes]:
+    v, table, sp = model.vocab, model.merge_table, model.vocab.specials
+    ref = Reference(model)
+    replies = []
+    for message in messages:
+        logits = ref.prefill(bpe.chat_prompt(v, table, message.encode(), think=think))
+        out: list[int] = []
+        while True:
+            tok = int(np.argmax(logits))
+            if tok in (sp["<|im_end|>"], sp["<|endoftext|>"]):
+                break
+            out.append(tok)
+            logits = ref.step(tok)
+            if len(out) >= n:
+                break
+        ref.prefill([sp["<|im_end|>"], *bpe.encode(v, table, b"\n")])
+        replies.append(bpe.decode(v, out))
+    return replies
+
+
+def replies(stdout: bytes, messages: list[str]) -> list[bytes]:
+    out = []
+    for message in messages:
+        start = stdout.index(b"> " + message.encode() + b"\n") + len(message) + 3
+        end = stdout.index(b"\n[", start)
+        out.append(stdout[start:end])
+        stdout = stdout[end:]
+    return out
+
+
+def test_two_turns_match_the_reference(kernel, tiny_model, tiny_model_path):
+    messages = ["Hello there, what's 2+2?", "and the capital of France?"]
+    out = run_chat(tiny_model_path, messages, "n=10")
+    assert replies(out, messages) == reference_chat(tiny_model, messages, 10)
+    assert out.count(b"> ") == 3
+    assert out.endswith(b"bye\n")
+
+
+def test_prompt_ids_match_the_host_tokenizer(kernel, tiny_model, tiny_model_path):
+    texts = [
+        "It's 2026: we're running Qwen3 on bare metal!",
+        "  spaces\tand  tabs   and 'quotes' I'LL",
+        "numbers 1234567890 café x**2 ((a)) [b] {c} <d/> ~!@#$%^&*",
+    ]
+    out = run_chat(tiny_model_path, texts, "n=1 print_tokens")
+    got = [list(map(int, m.split())) for m in PROMPT_IDS.findall(out)]
+    v, table = tiny_model.vocab, tiny_model.merge_table
+    assert got == [bpe.chat_prompt(v, table, t.encode(), think=False) for t in texts]
+
+
+def test_thinking_switches_the_template(kernel, tiny_model, tiny_model_path):
+    out = run_chat(tiny_model_path, ["/think", "hi", "/nothink", "hi"], "n=1 print_tokens")
+    assert b"thinking on" in out and b"thinking off" in out
+    got = [list(map(int, m.split())) for m in PROMPT_IDS.findall(out)]
+    v, table = tiny_model.vocab, tiny_model.merge_table
+    assert got[0] == bpe.chat_prompt(v, table, b"hi", think=True)
+    assert got[1] == bpe.chat_prompt(v, table, b"hi", think=False)
+
+
+def test_think_flag_turns_thinking_on_from_the_start(kernel, tiny_model, tiny_model_path):
+    out = run_chat(tiny_model_path, ["hi"], "think n=1 print_tokens")
+    got = list(map(int, PROMPT_IDS.findall(out)[0].split()))
+    assert got == bpe.chat_prompt(tiny_model.vocab, tiny_model.merge_table, b"hi", think=True)
+
+
+def test_clear_resets_the_context(kernel, tiny_model_path):
+    out = run_chat(tiny_model_path, ["hi", "/clear", "hi"], "n=4")
+    first, second = re.findall(rb"\[4 tokens, context (\d+)/", out)
+    assert first == second
+    assert b"context cleared" in out
+
+
+def test_full_context_is_refused(kernel, tiny_model_path):
+    out = run_chat(tiny_model_path, ["x " * 70], "ctx=64 n=4")
+    assert b"context full" in out
+
+
+def test_generation_stops_before_the_context_runs_out(kernel, tiny_model_path):
+    out = run_chat(tiny_model_path, ["hi"], "ctx=40 n=1000")
+    used, total = map(int, re.search(rb"context (\d+)/(\d+)\]", out).groups())
+    assert used <= total == 40
+
+
+def test_line_editing(kernel, tiny_model, tiny_model_path):
+    out = run_chat(tiny_model_path, ["hellx\x7fo\x01", "café\x08\x08!"], "n=1 print_tokens")
+    got = [list(map(int, m.split())) for m in PROMPT_IDS.findall(out)]
+    v, table = tiny_model.vocab, tiny_model.merge_table
+    assert got == [bpe.chat_prompt(v, table, t, think=False) for t in (b"hello", b"ca!")]
+
+
+def test_unknown_command_prints_help(kernel, tiny_model_path):
+    assert b"/halt     power off" in run_chat(tiny_model_path, ["/what"])
+
+
+def test_crlf_and_empty_lines(kernel, tiny_model_path):
+    stdin = b"\r\n\r\nhi\r\n/halt\r\n"
+    out = boot("n=2", initrd=tiny_model_path, stdin=stdin, timeout=60)
+    assert out.returncode == 1
+    assert out.stdout.count(b"[2 tokens") == 1
+
+
+def test_single_prompt_from_the_command_line(kernel, tiny_model, tiny_model_path):
+    out = boot("n=5 prompt=What is the capital of France?", initrd=tiny_model_path)
+    assert out.returncode == 1
+    text = out.stdout.replace(b"\r\n", b"\n")
+    (reply,) = reference_chat(tiny_model, ["What is the capital of France?"], 5)
+    assert b"\n" + reply + b"\n[" in text
+
+
+@pytest.mark.parametrize("n", [0])
+def test_n_zero_means_until_the_context_fills(kernel, tiny_model_path, n):
+    out = run_chat(tiny_model_path, ["hi"], f"ctx=48 n={n}")
+    assert b"tokens, context" in out

@@ -34,6 +34,9 @@ mb_header:
 %include "math.asm"
 %include "model.asm"
 %include "forward.asm"
+%include "tokenizer.asm"
+%include "keyboard.asm"
+%include "chat.asm"
 %include "main.asm"
 
 load_end:

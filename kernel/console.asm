@@ -97,6 +97,13 @@ vga_putc:
 
 ; al = byte to both outputs. Preserves registers.
 putc:
+    cmp al, 10
+    jne .raw
+    push rax
+    mov al, 13
+    call serial_putc
+    pop rax
+.raw:
     call serial_putc
     jmp vga_putc
 

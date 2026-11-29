@@ -38,15 +38,18 @@ kmain:
     mov rsi, str_opt_tokens
     call cmdline_value
     test rax, rax
-    jz .idle
+    jz .chat
     mov rsi, rax
     call run_tokens
     xor edi, edi
     jmp qemu_exit
-.idle:
-    cli
-    hlt
-    jmp .idle
+.chat:
+    call chat_init
+    mov rsi, str_opt_prompt
+    call cmdline_value
+    test rax, rax
+    jnz chat_prompt
+    call chat_loop
 
 ; Needs AVX, AVX2 and F16C.
 cpu_check:

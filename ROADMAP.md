@@ -1,0 +1,88 @@
+# Roadmap
+
+The agreed backlog, in delivery order, with the decisions taken on each item so
+they are not lost. How things work lives in [brain/](brain/BRAIN.md); the
+vocabulary is in [brain/glossary.md](brain/glossary.md) and the reasoning
+behind the shape in [brain/decisions.md](brain/decisions.md). Deferred chores
+that are not features go in [TODO.md](TODO.md).
+
+The target: a kernel that boots in under 100 ms into a multi-turn Qwen3-0.6B
+chat and decodes faster than llama.cpp on the same cores, written from scratch
+in NASM.
+
+## M0 - Foundation
+
+- [x] NASM flat kernel loaded by Multiboot 1 through the a.out kludge,
+      long mode on identity-mapped 2 MiB pages (64 GiB, 3-4 GiB uncached for
+      MMIO), exception IDT that prints vector, error, RIP and CR2.
+- [x] COM1 and VGA text console, `isa-debug-exit` for tests.
+- [x] Python host tools package, mise + uv toolchain, gate (`mise run check`),
+      CI on GitHub Actions with QEMU under KVM, 98% line coverage floor.
+
+## M1 - Model file and reference
+
+- [ ] `token0 convert`: BF16 safetensors + `tokenizer.json` to a `.t0` file.
+      Decided: Q8_0 as row-split int8 values followed by f16 block scales,
+      scale rounded to f16 before quantising; tied embedding stored once and
+      used as the LM head; tokenizer vocab decoded to raw bytes and merges as
+      a prebuilt open-addressing hash table, so the kernel does no parsing.
+- [ ] `token0 tiny`: a random model with the same layout and small
+      dimensions, so CI never downloads the checkpoint.
+- [ ] `token0 reference`: numpy forward pass over the `.t0` file, doing the
+      kernel's arithmetic (int8 activations per block, f32 accumulation) for
+      token-exact comparisons. Also checked against an f32 forward of the
+      original weights.
+- [ ] Tokenizer reference in Python implementing what the kernel will do
+      (Qwen2 pre-tokenisation approximated over ASCII classes, lowest-rank
+      BPE), checked against Hugging Face `tokenizers` on a corpus.
+
+## M2 - Single-core inference
+
+- [ ] Multiboot memory map and module discovery, bump allocator for
+      activations and the KV cache above the module.
+- [ ] Kernels: Q8_0 x int8 dot product (AVX2 `vpmaddubsw` with sign trick,
+      F16C scales), RMSNorm, QK-norm, RoPE, softmax, SiLU, argmax. Decided:
+      vectorised polynomial exp, sin/cos computed once per position.
+- [ ] Forward pass with an f32 KV cache, head-major per layer.
+- [ ] `tokens=` on the command line: feed ids, greedy-generate, print ids;
+      boot test checks them against the reference on the tiny model.
+
+## M3 - Tokenizer and chat
+
+- [ ] BPE encoder and byte decoder in the kernel, Qwen3 chat template,
+      `<|im_end|>` stop, multi-turn with a persistent KV cache.
+- [ ] Line input from COM1 and PS/2 (scancode set 1, polled), backspace.
+- [ ] Commands: `/clear`, `/think`, `/nothink`, `/stats`, `/halt`, `/help`.
+
+## M4 - Every core
+
+- [ ] Wake APs with broadcast INIT-SIPI-SIPI through a real-mode trampoline,
+      count them as they check in.
+- [ ] Job barrier: generation counter, one done flag per core on its own
+      cache line, spin with `pause`. Matmuls split by output rows, attention
+      by query heads. Bit-identical results for any core count.
+- [ ] `threads=` option.
+
+## M5 - Speed
+
+- [ ] TSC calibrated against the PIT; tokens per second for prefill and
+      decode; `/bench`.
+- [ ] Fused QKV and gate/up matmuls, prefetching, 4-row blocking.
+- [ ] AVX-512 VNNI path picked at boot when the CPU has it.
+- [ ] Benchmark against llama.cpp on the same machine and core counts.
+
+## M6 - Boot media
+
+- [ ] Bootable hybrid BIOS + UEFI ISO with GRUB, model as a module.
+- [ ] Tested on real hardware.
+
+## Later
+
+- Sampling: temperature, top-k, top-p with a seeded xorshift.
+- Larger Qwen3 dense models (1.7B, 4B) through the same format.
+- Batched prefill (matrix-matrix) for long prompts.
+
+## Not planned
+
+- GPUs, networking, a filesystem, user space: the machine exists to run the
+  model.

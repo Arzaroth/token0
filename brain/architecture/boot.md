@@ -1,0 +1,33 @@
+# Boot
+
+1. **Multiboot header** (`kernel/token0.asm`): magic `0x1BADB002`, flags
+   "memory info" and "a.out kludge", so the header carries `load_addr`
+   (1 MiB), `load_end_addr`, `bss_end_addr` and the entry point. The loader
+   zeroes the BSS.
+2. **32-bit entry** (`entry32`, `kernel/boot.asm`): saves the Multiboot magic
+   and info pointer, builds the page tables in the BSS: one PML4 entry, one
+   PDPT with 64 entries, 64 page directories of 2 MiB pages identity-mapping
+   0 to 64 GiB. Entries from 3 to 4 GiB get PCD|PWT (MMIO, local APIC).
+3. **Long mode**: GDT (null, 64-bit code `0x08`, data `0x10`, 32-bit code
+   `0x18` kept for the AP trampoline), CR4.PAE, CR3, EFER.LME, CR0.PG, far
+   jump to `entry64`.
+4. **64-bit entry**: segments, stack (64 KiB in the BSS), `cpu_enable_simd`
+   (CR0.EM off, MP on, CR4 OSFXSR, OSXMMEXCPT, OSXSAVE, XCR0 = x87|SSE|AVX,
+   MXCSR default), then the IDT and `kmain`.
+
+## Exceptions
+
+The 32 CPU exception vectors share one handler that prints the vector, error
+code, RIP and CR2 on the console, then writes `0x7F` to the debug-exit port
+(QEMU exits with status 255) and halts. Interrupts are never enabled, so no
+IRQ vectors exist.
+
+## Command line
+
+`kmain` reads the Multiboot command line (flag bit 2, field at offset 16) and
+keeps a pointer to it; `cmdline_has` tests for a word. Today `exit` ends the
+run right after the banner, for the boot test.
+
+## Sources
+
+- `kernel/token0.asm`, `kernel/boot.asm`, `kernel/main.asm`, `kernel/bss.asm`

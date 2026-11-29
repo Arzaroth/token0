@@ -1,4 +1,5 @@
-; COM1 at 115200 8N1, polled.
+; COM1 at 115200 8N1, polled. The FIFO stays off: switching it on empties it,
+; losing what was typed (or piped) before the kernel started.
 
 COM1 equ 0x3F8
 
@@ -19,7 +20,7 @@ serial_init:
     mov al, 0x03
     out dx, al
     mov dx, COM1 + 2
-    mov al, 0xC7
+    xor al, al
     out dx, al
     mov dx, COM1 + 4
     mov al, 0x03

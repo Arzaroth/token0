@@ -104,6 +104,8 @@ entry64:
     mov fs, ax
     mov gs, ax
     mov rsp, stack_top
+    call serial_init
+    call cpu_check
     call cpu_enable_simd
     call idt_init
     call kmain

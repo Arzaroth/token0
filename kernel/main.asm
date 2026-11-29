@@ -4,7 +4,6 @@ DEBUG_EXIT_PORT equ 0xF4
 DEFAULT_GEN     equ 16
 
 kmain:
-    call serial_init
     call vga_clear
     mov rsi, str_banner
     call puts
@@ -47,7 +46,6 @@ kmain:
     xor edi, edi
     jmp qemu_exit
 .run:
-    call cpu_check
     call tsc_calibrate
     call mem_init
     call smp_init
@@ -89,13 +87,13 @@ boot_print:
     call puts
     ret
 
-; Needs AVX, AVX2 and F16C.
+; Needs XSAVE, AVX, AVX2 and F16C. Runs before any of them is switched on.
 cpu_check:
     push rbx
     mov eax, 1
     cpuid
-    and ecx, (1 << 28) | (1 << 29)
-    cmp ecx, (1 << 28) | (1 << 29)
+    and ecx, (1 << 26) | (1 << 28) | (1 << 29)
+    cmp ecx, (1 << 26) | (1 << 28) | (1 << 29)
     jne .missing
     mov eax, 7
     xor ecx, ecx

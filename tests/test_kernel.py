@@ -1,10 +1,11 @@
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import boot
+from conftest import KERNEL, boot
 
 from token0 import modelfile
 from token0.reference import Reference
@@ -148,3 +149,35 @@ def test_corrupt_token_index_panics(kernel, tiny_model, tiny_model_path, tmp_pat
     index_at = modelfile.OFFSETS.unpack_from(head, modelfile.OFFSETS_AT)[0]
     bad = corrupt(tiny_model_path, tmp_path, {index_at + 4: b"\xff\xff\xff\x7f"})
     assert b"model header out of range" in panic("tokens=1", bad)
+
+
+def test_cpu_without_avx2_panics(kernel, tiny_model_path):
+    out = subprocess.run(
+        [
+            "qemu-system-x86_64",
+            "-cpu",
+            "qemu64",
+            "-m",
+            "256M",
+            "-display",
+            "none",
+            "-serial",
+            "stdio",
+            "-monitor",
+            "none",
+            "-no-reboot",
+            "-device",
+            "isa-debug-exit,iobase=0xf4,iosize=4",
+            "-kernel",
+            str(KERNEL),
+            "-initrd",
+            str(tiny_model_path),
+            "-append",
+            "tokens=1",
+        ],
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    assert out.returncode == 0x7E * 2 + 1
+    assert b"lacks AVX2" in out.stdout

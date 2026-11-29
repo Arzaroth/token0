@@ -22,7 +22,10 @@
   `-initrd`, `tokens=... n=12`, and compares every `gen <id> <bits>` line
   with the reference's token and logit bits. Panics are tested by status 253
   and message: no module, a foreign module, a wrong version, bad dimensions,
-  a truncated file.
+  a truncated file, out-of-range header fields (zero kv heads, offsets past
+  the file, a corrupt token index), a CPU without AVX2 (`-cpu qemu64`),
+  malformed or oversized `tokens=`, and prompt words that look like
+  options.
 - **Chat** (`tests/test_chat.py`): pipes lines into COM1 and checks each
   reply against the reference running the same conversation (template,
   greedy generation, turn closing), the kernel's prompt ids against the host
@@ -30,7 +33,8 @@
   timing lines.
 - **Cores** (`tests/test_smp.py`): the same bits with `-smp` 2, 3 and 8,
   `threads=` capping, and APs that went to sleep waking for the next turn
-  (lines written half a second apart).
+  (lines written half a second apart), in xAPIC and x2APIC mode, and a
+  one-core-per-socket topology (`-smp 4,sockets=4`).
 
 ## Coverage
 

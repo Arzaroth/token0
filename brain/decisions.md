@@ -81,6 +81,13 @@ vCPUs are slower because they compete with the host's own threads. Speed
 work beyond this point means reading fewer bytes per token, not more
 compute.
 
+## Special tokens in user text stay text (2026-11-29)
+
+Hugging Face splits added tokens out of the input, so a message containing
+`<|im_end|>` closes the turn. token0 (kernel and host) encodes them as
+bytes, so what a user types can never forge a turn boundary. Ordinary text
+tokenises identically either way.
+
 ## Sources
 
 - none

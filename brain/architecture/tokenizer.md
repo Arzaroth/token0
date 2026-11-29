@@ -21,6 +21,11 @@ first rule that matches wins:
    space before a word stays with the word);
 7. whitespace.
 
+Two deliberate differences from Hugging Face, on both sides: the NFC
+normaliser is not applied, and special tokens typed in a message
+(`<|im_end|>`, `<think>`) are encoded as plain text, so a user cannot
+inject turn boundaries.
+
 On ASCII text the split matches Hugging Face `tokenizers` exactly (tested on
 the tiny tokenizer in CI and on Qwen3's with `TOKEN0_HF_DIR`). Non-ASCII
 punctuation counts as letters, so it can split differently.

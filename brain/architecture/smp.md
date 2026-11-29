@@ -5,18 +5,25 @@ worker.
 
 ## Start-up
 
-1. The BSP reads the local APIC base from MSR `0x1B` (mapped uncached with
-   the rest of 3-4 GiB), software-enables its APIC (spurious vector `0xFF`),
-   allocates 64 AP stacks of 32 KiB and the done flags, and copies the
-   trampoline to `0x8000`.
+1. The BSP reads MSR `0x1B`: it sets the APIC's global enable if firmware
+   left it off, keeps x2APIC mode if firmware chose it (or switches to it
+   with `x2apic` when CPUID has it), and otherwise uses the MMIO base
+   (mapped uncached with the rest of 3-4 GiB). It software-enables its APIC
+   (spurious vector `0xFF`), allocates 64 AP stacks of 32 KiB and the done
+   flags (zeroed), and copies the trampoline to `0x8000`. In x2APIC mode
+   the ICR, EOI and spurious registers are MSRs `0x830`, `0x80B`, `0x80F`,
+   and every AP switches its own APIC to x2APIC too.
 2. Broadcast INIT to all but itself, 10 ms, broadcast STARTUP (vector 8, so
    `0x8000`), 200 us, a second STARTUP. Delays are PIT channel 2 one-shots
    (`pit_wait`).
 3. It waits, 1 ms at a time and at most 100 ms, until as many cores as
-   CPUID leaf 1 reports (`EBX[23:16]` when HTT is set) have checked in.
+   CPUID leaf 1 reports (`EBX[23:16]`, trusted only when HTT is set and it
+   is above 1) have checked in, or until the count has not moved for 10 ms.
    `cpus` = APs online + 1; `n_workers` = `cpus`, capped by `threads=`.
+   PIT waits give up after 2^24 polls, for boards with the 8254 gated off.
 4. **Trampoline** (real mode at `0x8000`): loads the kernel's GDT through a
-   pointer inside the trampoline, sets PE, far-jumps to 32-bit code
+   pointer inside the trampoline, loads CR0 = PE|ET (so caches are on
+   whatever the firmware left in CD/NW), far-jumps to 32-bit code
    (selector `0x18`), enables PAE, loads the kernel's PML4, sets EFER.LME and
    PG, far-jumps to `ap_entry64` in the kernel.
 5. **ap_entry64**: takes an id with `lock xadd`, its stack, SIMD state

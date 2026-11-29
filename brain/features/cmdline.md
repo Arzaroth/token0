@@ -7,11 +7,12 @@ the kernel's options as words.
 |---|---|
 | `exit` | Print the banner and exit through the debug-exit port, before loading anything |
 | `ctx=N` | KV cache length in positions (default 2048, at most the file's RoPE table) |
-| `tokens=A,B,C` | Feed these token ids, then greedy-generate and exit |
+| `tokens=A,B,C` | Feed these token ids, then greedy-generate and exit; panics on a malformed list, an id past the vocabulary, or running past the context |
 | `n=N` | How many tokens `tokens=` generates (default 16); in the chat, the most per reply (default: the context) |
 | `think` | Start the chat with thinking on (as `/think`) |
 | `prompt=TEXT` | One chat turn with the rest of the command line as the message, then exit; must come last |
 | `threads=N` | Use at most N cores (default: all) |
+| `x2apic` | Switch the APIC to x2APIC mode when the CPU has it (firmware may already have) |
 | `print_tokens` | Print each chat turn's prompt ids (`prompt ids: ...`) |
 | (none of `tokens=`, `prompt=`) | Boot into the [chat](chat.md) |
 

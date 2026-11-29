@@ -11,9 +11,11 @@
 3. **Long mode**: GDT (null, 64-bit code `0x08`, data `0x10`, 32-bit code
    `0x18` kept for the AP trampoline), CR4.PAE, CR3, EFER.LME, CR0.PG, far
    jump to `entry64`.
-4. **64-bit entry**: segments, stack (64 KiB in the BSS), `cpu_enable_simd`
-   (CR0.EM off, MP on, CR4 OSFXSR, OSXMMEXCPT, OSXSAVE, XCR0 = x87|SSE|AVX,
-   MXCSR default), then the IDT and `kmain`.
+4. **64-bit entry**: segments, stack (64 KiB in the BSS), COM1, the CPU
+   check (XSAVE, AVX, AVX2, F16C, or a panic: it must run before any AVX
+   state is switched on), `cpu_enable_simd` (CR0.EM off, MP on, CR4
+   OSFXSR, OSXMMEXCPT, OSXSAVE, XCR0 = x87|SSE|AVX, MXCSR default), then
+   the IDT and `kmain`. Before paging the BSP also clears CR0.CD and NW.
 
 ## Interrupt table
 
@@ -25,15 +27,17 @@ sleeping AP ever has interrupts on.
 
 ## Command line
 
-`kmain` reads the Multiboot command line (flag bit 2, field at offset 16) and
-keeps a pointer to it. `cmdline_value("key=")` returns the text after a key
+`kmain` copies the Multiboot command line (flag bit 2, field at offset 16)
+into the kernel (4 KiB), since the AP trampoline or the heap may later
+overwrite the loader's copy, and cuts it where `prompt=` starts: the
+prompt's text is kept apart, and option lookups never see it. `cmdline_value("key=")` returns the text after a key
 found at the start of a word, `cmdline_flag` tests for a bare word,
 `parse_u64` reads a decimal (`kernel/cmdline.asm`). Options are listed in
 [features/cmdline.md](../features/cmdline.md).
 
 ## After the banner
 
-`kmain` checks the CPU (AVX, AVX2, F16C, or a panic), calibrates the TSC,
+`kmain` calibrates the TSC,
 sets up memory ([memory.md](memory.md)), wakes the other cores
 ([smp.md](smp.md)), loads the model, prints its summary and
 `ready: <ms> ms after power-on, <ms> ms in the kernel`, then runs the mode

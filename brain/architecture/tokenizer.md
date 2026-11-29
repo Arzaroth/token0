@@ -1,7 +1,9 @@
 # Tokenizer
 
-Byte-level BPE, implemented in Python today (`src/token0/bpe.py`) exactly as
-the kernel will run it (M3), against the tables in the `.t0` file.
+Byte-level BPE over the tables in the `.t0` file, implemented twice with the
+same rules: in the kernel (`kernel/tokenizer.asm`) and on the host
+(`src/token0/bpe.py`). `tests/test_chat.py` checks the kernel's prompt ids
+against the host's; `tests/test_bpe.py` checks the host against Hugging Face.
 
 ## Pre-tokenisation
 
@@ -29,12 +31,23 @@ Each piece starts as single-byte tokens. Repeat: find the adjacent pair with
 the lowest merge rank (merge table lookup), replace the leftmost occurrence
 by the merged token, until no pair merges.
 
+In the kernel, `encode(text, length, out)` writes u32 ids and returns their
+count: `pretoken_end` gives each piece's end from the byte-class table
+(`byte_class`, 256 bytes built by NASM macros), the piece's bytes become ids
+through the byte-to-token table, and `bpe_merge` merges them in place
+(quadratic per piece, which is fine for chat-sized input).
+`merge_lookup(left, right)` hashes and probes the table as the format
+describes. `put_token(id)` prints a token's raw bytes.
+
 ## Chat template
 
 `<|im_start|>` + `user\n<message>` + `<|im_end|>` + `\n` + `<|im_start|>` +
 `assistant\n`, then with thinking off `<think>` + `\n\n` + `</think>` + `\n\n`.
-Generation stops at `<|im_end|>` or `<|endoftext|>`.
+Generation stops at `<|im_end|>` or `<|endoftext|>`. The kernel builds the
+same sequence in `chat_turn`, encoding `user\n` and the message as one text
+(the line buffer keeps five bytes in front of the message for the prefix).
 
 ## Sources
 
-- `src/token0/bpe.py`, `tests/test_bpe.py`
+- `kernel/tokenizer.asm`, `kernel/chat.asm`, `src/token0/bpe.py`,
+  `tests/test_bpe.py`, `tests/test_chat.py`

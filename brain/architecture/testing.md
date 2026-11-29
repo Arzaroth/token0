@@ -23,6 +23,10 @@
   with the reference's token and logit bits. Panics are tested by status 253
   and message: no module, a foreign module, a wrong version, bad dimensions,
   a truncated file.
+- **Chat** (`tests/test_chat.py`): pipes lines into COM1 and checks each
+  reply against the reference running the same conversation (template,
+  greedy generation, turn closing), the kernel's prompt ids against the host
+  tokenizer, the commands, line editing, CRLF, and the context limits.
 
 ## Coverage
 

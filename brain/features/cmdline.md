@@ -8,14 +8,18 @@ the kernel's options as words.
 | `exit` | Print the banner and exit through the debug-exit port, before loading anything |
 | `ctx=N` | KV cache length in positions (default 2048, at most the file's RoPE table) |
 | `tokens=A,B,C` | Feed these token ids, then greedy-generate and exit |
-| `n=N` | How many tokens `tokens=` generates (default 16) |
+| `n=N` | How many tokens `tokens=` generates (default 16); in the chat, the most per reply (default: the context) |
+| `think` | Start the chat with thinking on (as `/think`) |
+| `prompt=TEXT` | One chat turn with the rest of the command line as the message, then exit; must come last |
+| `print_tokens` | Print each chat turn's prompt ids (`prompt ids: ...`) |
+| (none of `tokens=`, `prompt=`) | Boot into the [chat](chat.md) |
 
 `tokens=` prints one line per generated token, `gen <id> <bits>`, where
 `<bits>` is the f32 logit of that token as 16 hex digits, for exact
 comparison with `token0 reference`.
 
-Planned: `prompt=`, `threads=`, `think`, `bench`.
+Planned: `threads=`, `bench`.
 
 ## Sources
 
-- `kernel/main.asm`, `kernel/cmdline.asm`, `kernel/model.asm`
+- `kernel/main.asm`, `kernel/cmdline.asm`, `kernel/model.asm`, `kernel/chat.asm`

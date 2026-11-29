@@ -5,11 +5,11 @@ into a language model. Power on, and a few milliseconds later Qwen3-0.6B is
 waiting for your first message: no Linux, no libc, no C, no drivers beyond a
 serial port, a VGA text screen and a PS/2 keyboard.
 
-> **Status: not usable yet.** The kernel runs Qwen3-0.6B on one core from
-> token ids given on the command line, bit-exact with the numpy reference;
-> the chat lands with M3 ([ROADMAP.md](ROADMAP.md)).
+> **Status: usable, single core.** The kernel boots into a multi-turn chat
+> with Qwen3-0.6B, bit-exact with the numpy reference. Every core and the
+> speed work land with M4 and M5 ([ROADMAP.md](ROADMAP.md)).
 
-## Planned usage
+## Usage
 
 ```sh
 token0 convert ~/models/Qwen3-0.6B -o models/qwen3-0.6b.t0   # safetensors -> .t0

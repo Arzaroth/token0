@@ -27,6 +27,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | Where does output go, where does input come from? | [architecture/console.md](architecture/console.md) |
 | How do tests boot the kernel? | [architecture/testing.md](architecture/testing.md) |
 | Which command line options exist? | [features/cmdline.md](features/cmdline.md) |
+| What can I type in the chat? | [features/chat.md](features/chat.md) |
 | Why a flat binary and not an ELF? | [decisions.md](decisions.md) |
 | What is a "module", a "block", a "turn"? | [glossary.md](glossary.md) |
 
@@ -34,6 +35,6 @@ source of truth: when a doc disagrees with it, fix the doc.
 
 | Feature | Doc |
 |---|---|
-| Host tools: convert, tiny, encode, reference | [features/host-tools.md](features/host-tools.md) |
+| Host tools: convert, tiny, encode, reference, run | [features/host-tools.md](features/host-tools.md) |
 | Chat in the kernel | [features/chat.md](features/chat.md) |
 | Kernel command line | [features/cmdline.md](features/cmdline.md) |

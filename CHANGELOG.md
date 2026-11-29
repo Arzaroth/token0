@@ -14,5 +14,9 @@ All notable changes to this project are documented here. The format follows
 - Kernel: loads a `.t0` model passed as Multiboot module 0 and runs
   Qwen3 inference on one core with AVX2; `tokens=`, `n=` and `ctx=` on the
   command line generate greedily from token ids.
+- Kernel: boots into a multi-turn chat over COM1, VGA and the PS/2
+  keyboard, with Qwen3's template, `/clear`, `/think`, `/nothink`, `/halt`;
+  `prompt=` runs one turn; `think` and `print_tokens` options.
+- `token0 run`: boot the kernel with a model under QEMU.
 - `token0 encode` and `token0 reference`: the kernel's tokenizer and a numpy
   forward pass with the kernel's exact arithmetic, with greedy generation.

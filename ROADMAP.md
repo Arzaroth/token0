@@ -53,10 +53,13 @@ in NASM.
 
 ## M3 - Tokenizer and chat
 
-- [ ] BPE encoder and byte decoder in the kernel, Qwen3 chat template,
+- [x] BPE encoder and byte decoder in the kernel, Qwen3 chat template,
       `<|im_end|>` stop, multi-turn with a persistent KV cache.
-- [ ] Line input from COM1 and PS/2 (scancode set 1, polled), backspace.
-- [ ] Commands: `/clear`, `/think`, `/nothink`, `/stats`, `/halt`, `/help`.
+- [x] Line input from COM1 and PS/2 (scancode set 1, polled), backspace.
+- [x] Commands: `/clear`, `/think`, `/nothink`, `/halt`, help for anything
+      else; `prompt=` for one scripted turn; `token0 run` on the host.
+      Decided: the context use is printed after every reply instead of a
+      `/stats` command.
 
 ## M4 - Every core
 

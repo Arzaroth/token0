@@ -46,3 +46,28 @@ def kernel() -> Path:
     if not KERNEL.exists():
         pytest.fail("build/token0.bin is missing: run `mise run build` first")
     return KERNEL
+
+
+@pytest.fixture(scope="session")
+def tiny_dir(tmp_path_factory) -> Path:
+    from token0 import tiny
+
+    directory = tmp_path_factory.mktemp("tiny")
+    tiny.make(directory)
+    return directory
+
+
+@pytest.fixture(scope="session")
+def tiny_model_path(tiny_dir, tmp_path_factory) -> Path:
+    from token0.convert import convert
+
+    path = tmp_path_factory.mktemp("t0") / "tiny.t0"
+    convert(tiny_dir, path, max_ctx=128)
+    return path
+
+
+@pytest.fixture(scope="session")
+def tiny_model(tiny_model_path):
+    from token0 import modelfile
+
+    return modelfile.read(tiny_model_path)

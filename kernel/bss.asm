@@ -13,6 +13,17 @@ cmdline:    resq 1
 prompt_text: resq 1
 cmdline_buf: resb CMDLINE_MAX
 vga_pos:    resq 1
+fb_base:    resq 1
+fb_pitch:   resq 1
+fb_size:    resq 1
+fb_width:   resq 1
+fb_height:  resq 1
+fb_scale:   resq 1
+fb_cols:    resq 1
+fb_rows:    resq 1
+fb_cells:   resq 1
+fb_fg:      resd 1
+fb_text:    resb FB_MAX_COLS * FB_MAX_ROWS
 num_buf:    resb 32
 module_base:    resq 1
 module_size:    resq 1

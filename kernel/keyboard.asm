@@ -116,7 +116,7 @@ read_line:
     mov [r12 + rbx], al
     inc rbx
     call serial_putc
-    call vga_putc
+    call screen_putc
     jmp .poll
 .backspace:
     test rbx, rbx
@@ -135,5 +135,5 @@ read_line:
     call serial_putc
     mov al, 8
     call serial_putc
-    call vga_putc
+    call screen_putc
     jmp .poll

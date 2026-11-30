@@ -15,6 +15,9 @@ CR4_OSXMMEXCPT  equ 1 << 10
 CR4_OSXSAVE     equ 1 << 18
 EFER_MSR        equ 0xC0000080
 EFER_LME        equ 1 << 8
+PAT_MSR         equ 0x277
+PAT_LOW         equ 0x00070106
+PAT_HIGH        equ 0x00070406
 
 SEL_CODE64      equ 0x08
 SEL_DATA        equ 0x10
@@ -110,6 +113,7 @@ entry64:
     call serial_init
     call cpu_check
     call cpu_enable_simd
+    call cpu_set_pat
     call idt_init
     call kmain
 .halt:
@@ -148,6 +152,15 @@ cpu_enable_simd:
     fninit
     mov dword [rsp - 4], 0x1F80
     ldmxcsr [rsp - 4]
+    ret
+
+; Every core runs this: the PAT as at reset, but entry 1 (PWT alone) is
+; write-combining instead of write-through, for the framebuffer.
+cpu_set_pat:
+    mov ecx, PAT_MSR
+    mov eax, PAT_LOW
+    mov edx, PAT_HIGH
+    wrmsr
     ret
 
 ; ---------------------------------------------------------------- IDT

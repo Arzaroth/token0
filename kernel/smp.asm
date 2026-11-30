@@ -307,6 +307,7 @@ ap_entry64:
     imul rsp, rsp, AP_STACK
     add rsp, [ap_stacks]
     call cpu_enable_simd
+    call cpu_set_pat
     lidt [idt_ptr]
     call lapic_enable
     lock inc qword [ap_online]

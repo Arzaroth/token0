@@ -9,7 +9,9 @@ KERNEL_BASE     equ 0x100000
 STACK_SIZE      equ 0x10000
 
 MB_MAGIC        equ 0x1BADB002
-MB_FLAGS        equ (1 << 1) | (1 << 16)
+MB_FLAGS        equ (1 << 1) | (1 << 2) | (1 << 16)
+MB_VIDEO_TEXT   equ 1
+MB_VIDEO_DEPTH  equ 32
 MB_BOOT_MAGIC   equ 0x2BADB002
 
 default abs
@@ -25,10 +27,13 @@ mb_header:
     dd load_end
     dd bss_end
     dd entry32
+    dd MB_VIDEO_TEXT, 0, 0, MB_VIDEO_DEPTH
 
 %include "boot.asm"
 %include "serial.asm"
 %include "console.asm"
+%include "framebuffer.asm"
+%include "font.asm"
 %include "cmdline.asm"
 %include "memory.asm"
 %include "smp.asm"

@@ -1,4 +1,5 @@
-; Output to COM1 and the 80x25 VGA text buffer at once.
+; Output to COM1 and the screen at once: the 80x25 VGA text buffer, or the
+; framebuffer console when the loader set a graphics mode.
 
 VGA_BASE    equ 0xB8000
 VGA_COLS    equ 80
@@ -105,6 +106,12 @@ putc:
     pop rax
 .raw:
     call serial_putc
+    jmp screen_putc
+
+; al = byte to the screen alone. Preserves registers.
+screen_putc:
+    cmp qword [fb_base], 0
+    jne fb_putc
     jmp vga_putc
 
 ; rsi = NUL-terminated string.

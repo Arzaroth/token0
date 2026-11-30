@@ -4,10 +4,11 @@ DEBUG_EXIT_PORT equ 0xF4
 DEFAULT_GEN     equ 16
 
 kmain:
-    call vga_clear
+    call console_init
     mov rsi, str_banner
     call puts
     call put_newline
+    call fb_print
     cmp dword [mb_magic], MB_BOOT_MAGIC
     je .multiboot
     mov rsi, str_no_multiboot

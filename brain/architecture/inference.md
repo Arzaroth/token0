@@ -21,7 +21,8 @@ add (no FMA) in fixed orders, so the two agree bit for bit
    - `x += O @ attention`; `gu = GateUp @ rmsnorm(x, ffn_norm)`;
      `x += Down @ (silu(gate) * up)` with `silu(g) = g / (1 + exp(-g))`.
 3. `logits = Embedding @ rmsnorm(x, final_norm)`; greedy takes the first
-   maximum.
+   maximum. Only for tokens whose logits are read: the last prompt token and
+   each generated one (`forward` takes the flag in `rsi`).
 
 ## Building blocks
 

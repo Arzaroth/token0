@@ -29,12 +29,20 @@ The capital of France is **Paris**.
 >
 ```
 
-To boot a real machine, build an ISO and write it to a USB stick:
+To boot a real machine, take `token0-<version>-qwen3-0.6b.iso` (or the
+1.7B one) from the [releases](https://github.com/Arzaroth/token0/releases),
+or build one, then copy it to a [Ventoy](https://www.ventoy.net) stick or
+write it to a USB stick:
 
 ```sh
 mise run iso models/qwen3-0.6b.t0          # build/token0.iso, BIOS + UEFI
 sudo dd if=build/token0.iso of=/dev/sdX bs=4M status=progress
 ```
+
+Boot in legacy BIOS (CSM) mode: the chat uses the VGA text screen and a
+PS/2 keyboard (USB keyboards work through the firmware's legacy emulation).
+Under UEFI it boots too, but the chat is on the serial port only. Loading
+the model from a stick takes about a minute.
 
 Options go on the Multiboot command line (`prompt=`, `n=`, `ctx=`,
 `threads=`, `think`...), so the same kernel serves the interactive chat and

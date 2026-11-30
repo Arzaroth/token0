@@ -17,7 +17,13 @@ QEMU's `-cdrom`.
   and GRUB prints `no suitable video mode found` before booting, which is
   harmless. The Multiboot memory map and the AP trampoline at `0x8000` work
   under OVMF.
-- **Size**: the model dominates; Qwen3-0.6B gives an ISO of about 650 MB.
+- **Size**: the model dominates; Qwen3-0.6B gives an ISO of about 650 MB,
+  Qwen3-1.7B about 1.9 GB. Each release carries both as assets.
+- **Ventoy**: the ISO boots in Ventoy's normal mode under BIOS and UEFI
+  (Ventoy 1.1.18, checked in QEMU with SeaBIOS and OVMF). Ventoy hands over
+  to the ISO's GRUB, which reads the model through Ventoy's emulated disk:
+  about 80 s for Qwen3-0.6B. Ventoy 1.1 asks for a boot mode first;
+  `"VTOY_SECONDARY_BOOT_MENU": "0"` in `ventoy/ventoy.json` skips it.
 
 `tests/test_iso.py` builds an ISO with the tiny model and boots it under
 SeaBIOS and OVMF, checking the tokens against the reference; it skips where

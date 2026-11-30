@@ -6,8 +6,8 @@ description: Cut a token0 release, the whole shebang - docs sweep (CHANGELOG, RE
 # Release shebang
 
 Everything between "the code is done" and "the release exists". There is no
-release workflow yet: the kernel is one file, built and attached by hand. A
-workflow (and the ISO, M6) replaces step 4 when it lands.
+release workflow yet: the kernel and the ISOs are built and attached by
+hand.
 
 ## 1. Pre-flight
 
@@ -52,13 +52,23 @@ Releases live on GitHub (the push mirror). Wait for the mirror to carry the tag
 
 ```bash
 cp build/token0.bin "build/token0-$v.bin"
-(cd build && sha256sum "token0-$v.bin" > SHA256SUMS)
 awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > build/notes.md
-gh release create "v$v" -R Arzaroth/token0 -t "token0 $v" -F build/notes.md "build/token0-$v.bin" build/SHA256SUMS
+for m in 0.6b 1.7b; do
+  scripts/iso.sh "models/qwen3-$m.t0" -o "build/token0-$v-qwen3-$m.iso"
+done
+(cd build && sha256sum "token0-$v.bin" token0-$v-qwen3-*.iso > SHA256SUMS)
+gh release create "v$v" -R Arzaroth/token0 -t "token0 $v" -F build/notes.md \
+  "build/token0-$v.bin" build/token0-$v-qwen3-*.iso build/SHA256SUMS
 ```
+
+The ISOs need the converted models in `models/` (`token0 convert`) and the
+ISO tools (see `scripts/iso.sh --help`). Each is under GitHub's 2 GiB asset
+limit. Boot each one before publishing: it reaches the chat prompt and
+answers a question.
 
 ## 5. Verify
 
 - `git tag -l 'v*' | tail -1` and the `version` in `pyproject.toml` agree.
-- `gh release view "v$v" -R Arzaroth/token0` lists the binary and `SHA256SUMS`.
+- `gh release view "v$v" -R Arzaroth/token0` lists the binary, both ISOs and
+  `SHA256SUMS`.
 - The binary boots: `qemu-system-x86_64 -enable-kvm -cpu host -kernel build/token0-$v.bin -append exit -display none -serial stdio -device isa-debug-exit,iobase=0xf4,iosize=4` prints `token0 $v`.

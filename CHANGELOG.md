@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Releases carry bootable ISOs with Qwen3-0.6B and Qwen3-1.7B; the README
+  says how to boot them, including from a Ventoy stick.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added

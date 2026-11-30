@@ -63,6 +63,10 @@ serial --unit=0 --speed=115200
 terminal_input serial console
 terminal_output serial console
 menuentry "token0" {
+    if [ "\$grub_platform" = efi ]; then
+        insmod efi_gop
+        set gfxpayload=keep
+    fi
     multiboot /boot/token0.bin ${OPTIONS[*]}
     module /boot/model.t0
     boot

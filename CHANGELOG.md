@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-30
+
 ### Added
 
 - Releases carry bootable ISOs with Qwen3-0.6B and Qwen3-1.7B; the README

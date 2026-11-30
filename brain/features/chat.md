@@ -1,7 +1,7 @@
 # Chat
 
 Without `tokens=` or `prompt=` on the command line, the kernel boots into a
-chat on COM1, the VGA screen and the PS/2 keyboard
+chat on COM1, the screen (VGA text, or the framebuffer under UEFI) and the PS/2 keyboard
 (`kernel/chat.asm`, `kernel/keyboard.asm`).
 
 ```
@@ -24,8 +24,8 @@ The capital of France is **Paris**.
   printing included) and the context used.
 - **Context full**: a message that does not fit (with room for one token of
   reply) is refused with `context full: /clear starts over`.
-- **Output**: COM1 gets raw bytes, with LF sent as CRLF; VGA shows ASCII and
-  `?` for each non-ASCII character.
+- **Output**: COM1 gets raw bytes, with LF sent as CRLF; the screen shows
+  ASCII and `?` for each non-ASCII character.
 
 | Command | Effect |
 |---|---|

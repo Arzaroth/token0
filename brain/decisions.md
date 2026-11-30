@@ -21,6 +21,18 @@ would cost TLB misses for nothing. 64 GiB covers any machine that would run a
 small model; the 3 to 4 GiB window is uncached because the local APIC and
 other MMIO live there.
 
+## A framebuffer console from GRUB, not a UEFI loader (2026-11-30)
+
+UEFI machines have no VGA text mode, so the screen there is the GOP
+framebuffer. GRUB already boots the ISO under UEFI and passes the
+framebuffer through Multiboot, so the kernel only draws text into it: no
+PE/COFF image, no boot services, the same Multiboot entry everywhere. The
+header prefers EGA text, so BIOS boots keep VGA text. The font is token0's
+own, drawn as `0b` rows in `kernel/font.asm`: no third-party font, no
+generator, nothing outside the NASM source tree. The
+framebuffer is mapped write-combining through the PAT, since firmware MTRRs
+usually leave it uncached and a full redraw per scrolled line would crawl.
+
 ## Host tools in Python, kernel in assembly (2026-11-29)
 
 Converting safetensors, building the merge hash table and computing a

@@ -3,7 +3,8 @@
 A bare-metal x86-64 operating system, written in assembly, that boots straight
 into a language model. Power on, and a few milliseconds later Qwen3-0.6B is
 waiting for your first message: no Linux, no libc, no C, no drivers beyond a
-serial port, a VGA text screen and a PS/2 keyboard.
+serial port, a text screen (VGA, or a framebuffer under UEFI) and a PS/2
+keyboard.
 
 > **Status: usable.** The kernel boots into a multi-turn chat with
 > Qwen3-0.6B or Qwen3-1.7B on every core, bit-exact with the numpy
@@ -39,10 +40,11 @@ mise run iso models/qwen3-0.6b.t0          # build/token0.iso, BIOS + UEFI
 sudo dd if=build/token0.iso of=/dev/sdX bs=4M status=progress
 ```
 
-Boot in legacy BIOS (CSM) mode: the chat uses the VGA text screen and a
-PS/2 keyboard (USB keyboards work through the firmware's legacy emulation).
-Under UEFI it boots too, but the chat is on the serial port only. Loading
-the model from a stick takes about a minute.
+It boots under UEFI and legacy BIOS (CSM). The chat uses the screen (the
+firmware's framebuffer at native resolution under UEFI, VGA text under
+BIOS) and a PS/2 keyboard; USB keyboards work through the firmware's
+legacy emulation where it provides one. Loading the model from a stick
+takes about a minute.
 
 Options go on the Multiboot command line (`prompt=`, `n=`, `ctx=`,
 `threads=`, `think`...), so the same kernel serves the interactive chat and

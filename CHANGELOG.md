@@ -10,6 +10,9 @@ All notable changes to this project are documented here. The format follows
 
 - Releases carry bootable ISOs with Qwen3-0.6B and Qwen3-1.7B; the README
   says how to boot them, including from a Ventoy stick.
+- UEFI boots show the chat on screen: the kernel draws a text console on
+  the firmware's framebuffer at its native resolution (token0's own 8x16
+  font, scaled up on large screens). BIOS boots keep VGA text.
 
 ## [0.6.0] - 2026-11-30
 

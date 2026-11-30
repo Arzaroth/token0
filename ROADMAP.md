@@ -86,8 +86,9 @@ in NASM.
 ## M6 - Boot media
 
 - [x] Bootable hybrid BIOS + UEFI ISO with GRUB, model as a module
-      (`mise run iso`), tested under SeaBIOS and OVMF. Under UEFI the chat
-      is on COM1 only (no VGA text mode).
+      (`mise run iso`), tested under SeaBIOS and OVMF.
+- [x] Framebuffer text console under UEFI (GOP mode kept by GRUB, own
+      8x16 font, scaled on large screens, write-combining).
 - [ ] Tested on real hardware.
 
 ## Later

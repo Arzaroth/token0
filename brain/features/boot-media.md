@@ -9,14 +9,20 @@ QEMU's `-cdrom`.
   platforms), `/boot/token0.bin`, the model as `/boot/model.t0`, and a
   `grub.cfg` with no menu delay that loads the kernel with `multiboot`, the
   model with `module`, and the OPTIONS as the kernel command line. GRUB's
-  own console is on COM1 and the screen.
+  own console is on COM1 and the screen. Under UEFI the menu entry loads
+  `efi_gop` and sets `gfxpayload=keep`, inside the entry since a top-level
+  `set` does not reach it.
 - **Needs** `grub-mkrescue`, `xorriso` and `mformat` (Arch: `grub`,
   `libisoburn`, `mtools`; Debian and Ubuntu: `grub-pc-bin`,
   `grub-efi-amd64-bin`, `xorriso`, `mtools`).
-- **Under UEFI** there is no VGA text buffer: the chat runs on COM1 only,
-  and GRUB prints `no suitable video mode found` before booting, which is
-  harmless. The Multiboot memory map and the AP trampoline at `0x8000` work
-  under OVMF.
+- **Under BIOS** the kernel gets VGA text mode, as with QEMU's `-kernel`.
+- **Under UEFI** there is no VGA text buffer: GRUB keeps the firmware's GOP
+  mode (the screen's native resolution, 1280x800 under OVMF) and passes it
+  as a Multiboot framebuffer, where the kernel draws its own text console
+  ([console](../architecture/console.md)). GRUB's `all_video` is not
+  loaded: under QEMU its Bochs driver picks an 800x600 mode at 24 bpp,
+  which the console does not draw. The Multiboot memory map and the AP
+  trampoline at `0x8000` work under OVMF.
 - **Size**: the model dominates; Qwen3-0.6B gives an ISO of about 650 MB,
   Qwen3-1.7B about 1.9 GB. Each release carries both as assets.
 - **Ventoy**: the ISO boots in Ventoy's normal mode under BIOS and UEFI
@@ -26,8 +32,11 @@ QEMU's `-cdrom`.
   `"VTOY_SECONDARY_BOOT_MENU": "0"` in `ventoy/ventoy.json` skips it.
 
 `tests/test_iso.py` builds an ISO with the tiny model and boots it under
-SeaBIOS and OVMF, checking the tokens against the reference; it skips where
-the tools are missing (CI installs them).
+SeaBIOS and OVMF, checking the tokens against the reference and which screen
+the kernel took. A chat ISO booted under OVMF is screendumped through the
+QEMU monitor, and its first two text rows are read back by matching each
+cell against `kernel/font.asm`. The tests skip where the tools are missing
+(CI installs them).
 
 ## Sources
 

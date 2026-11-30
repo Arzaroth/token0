@@ -1,9 +1,12 @@
 # Boot
 
 1. **Multiboot header** (`kernel/token0.asm`): magic `0x1BADB002`, flags
-   "memory info" and "a.out kludge", so the header carries `load_addr`
-   (1 MiB), `load_end_addr`, `bss_end_addr` and the entry point. The loader
-   zeroes the BSS.
+   "memory info", "video mode" and "a.out kludge", so the header carries
+   `load_addr` (1 MiB), `load_end_addr`, `bss_end_addr` and the entry point,
+   then the video request: EGA text preferred, no size, depth 32. The loader
+   zeroes the BSS. GRUB reads the request as "text where the platform has
+   it, a framebuffer otherwise"; QEMU's `-kernel` ignores it and prints
+   `multiboot knows VBE. we don't` on stderr.
 2. **32-bit entry** (`entry32`, `kernel/boot.asm`): saves the Multiboot magic
    and info pointer, builds the page tables in the BSS: one PML4 entry, one
    PDPT with 64 entries, 64 page directories of 2 MiB pages identity-mapping
@@ -15,8 +18,9 @@
    check (XSAVE, AVX, AVX2, F16C, or a panic: it must run before any AVX
    state is switched on), `cpu_enable_simd` (CR0.EM off, MP on, CR4
    OSFXSR, OSXMMEXCPT, OSXSAVE, XCR0 = x87|SSE|AVX plus the AVX-512 state
-   when the CPU has it, MXCSR default), then
-   the IDT and `kmain`. Before paging the BSP also clears CR0.CD and NW.
+   when the CPU has it, MXCSR default), `cpu_set_pat` (the reset PAT with
+   entry 1 turned from write-through to write-combining; every core runs
+   both), then the IDT and `kmain`. Before paging the BSP also clears CR0.CD and NW.
 
 ## Interrupt table
 

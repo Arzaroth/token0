@@ -61,4 +61,4 @@ gh release create "v$v" -R Arzaroth/token0 -t "token0 $v" -F build/notes.md "bui
 
 - `git tag -l 'v*' | tail -1` and the `version` in `pyproject.toml` agree.
 - `gh release view "v$v" -R Arzaroth/token0` lists the binary and `SHA256SUMS`.
-- The binary boots: `qemu-system-x86_64 -kernel build/token0-$v.bin -append exit -display none -serial stdio -device isa-debug-exit,iobase=0xf4,iosize=4` prints `token0 $v`.
+- The binary boots: `qemu-system-x86_64 -enable-kvm -cpu host -kernel build/token0-$v.bin -append exit -display none -serial stdio -device isa-debug-exit,iobase=0xf4,iosize=4` prints `token0 $v`.

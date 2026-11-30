@@ -13,7 +13,9 @@ The `token0` command (`src/token0/cli.py`).
 Errors (missing file, bad header, wrong checkpoint) print `token0: <reason>`
 and exit 1.
 
-Qwen3-0.6B converts in about 10 s to a 646 MB file. The reference is slow
+Qwen3-0.6B converts in about 10 s to a 646 MB file, Qwen3-1.7B (two
+safetensors shards) in about a minute to 1.84 GB; both match the reference
+bit for bit. The reference is slow
 (about 5 s per token on the real model, mostly the LM head); it exists to be
 exact, not fast.
 

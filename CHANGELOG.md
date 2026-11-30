@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Qwen3-1.7B runs and matches the reference bit for bit (boot with
+  `-m 4G`); the real-model test boots with 4 GiB.
+
 ## [0.5.0] - 2026-11-30
 
 ### Changed

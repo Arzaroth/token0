@@ -6,8 +6,9 @@ waiting for your first message: no Linux, no libc, no C, no drivers beyond a
 serial port, a VGA text screen and a PS/2 keyboard.
 
 > **Status: usable.** The kernel boots into a multi-turn chat with
-> Qwen3-0.6B on every core, bit-exact with the numpy reference. Speed work
-> and bootable media are next ([ROADMAP.md](ROADMAP.md)).
+> Qwen3-0.6B or Qwen3-1.7B on every core, bit-exact with the numpy
+> reference, from QEMU or a bootable BIOS/UEFI ISO. Real hardware is next
+> ([ROADMAP.md](ROADMAP.md)).
 
 ## Usage
 

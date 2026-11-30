@@ -60,6 +60,20 @@ thread): under KVM the first touch of each model page is slow, and the
 kernel does not touch the model while booting, so it is ready in about
 230 ms.
 
+## Qwen3-1.7B
+
+1.8 GB per token (`-m 4G`), same 25-token prompt, best of three
+(2026-11-30):
+
+| Threads | decode | prefill |
+|---|---|---|
+| 1 | 26.7 tok/s | 31.6 tok/s |
+| 2 | 33.0 | 38.5 |
+| 4 | 33.2 | 40.1 |
+| 8 | 30.2 | 35.2 |
+
+Memory-bound from two threads (about 58 GB/s).
+
 ## Sources
 
 - `kernel/math.asm`, `kernel/main.asm` (`run_bench`, `simd_select`),

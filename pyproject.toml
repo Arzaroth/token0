@@ -1,6 +1,6 @@
 [project]
 name = "token0"
-version = "0.1.0"
+version = "0.4.0"
 description = "Host-side tools for token0, the bare-metal x86-64 assembly kernel that boots into Qwen3"
 license = "MIT OR WTFPL"
 requires-python = ">=3.14"

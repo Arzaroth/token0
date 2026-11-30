@@ -88,12 +88,14 @@ def test_truncated_model_panics(kernel, tiny_model_path, tmp_path):
     assert b"module size does not match" in panic("tokens=1", bad)
 
 
-@pytest.mark.skipif("TOKEN0_MODEL" not in os.environ, reason="set TOKEN0_MODEL to qwen3-0.6b.t0")
+@pytest.mark.skipif(
+    "TOKEN0_MODEL" not in os.environ, reason="set TOKEN0_MODEL to a converted Qwen3 .t0"
+)
 def test_qwen3_matches_the_reference():
     path = Path(os.environ["TOKEN0_MODEL"])
     model = modelfile.read(path)
     prompt = [151644, 872, 198, 9707, 151645, 198, 151644, 77091, 198]
-    got = kernel_tokens(path, prompt, 3, memory="2G")
+    got = kernel_tokens(path, prompt, 3, memory="4G")
     assert got == reference_tokens(model, prompt, 3)
 
 

@@ -54,6 +54,7 @@ qkv_rows:       resq 1
 ctx:            resq 1
 kv_layer_bytes: resq 1
 pos:            resq 1
+want_logits:    resq 1
 
 x_buf:          resq 1
 xb_buf:         resq 1

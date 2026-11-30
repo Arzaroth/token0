@@ -1,6 +1,7 @@
-; One token through the model: logits for the next one, KV cache updated.
+; One token through the model: KV cache updated, then the logits for the next
+; one unless nothing will read them.
 
-; rdi = token. Uses and advances pos.
+; rdi = token, rsi = nonzero for the logits. Uses and advances pos.
 forward:
     push rbx
     push rbp
@@ -8,6 +9,7 @@ forward:
     push r13
     push r14
     push r15
+    mov [want_logits], rsi
 
     mov rax, [dim]
     imul rdi, rax
@@ -185,6 +187,8 @@ forward:
     cmp rbx, [n_layers]
     jb .layer
 
+    cmp qword [want_logits], 0
+    je .no_logits
     mov rdi, [xb_buf]
     mov rsi, [x_buf]
     mov rdx, [p_final_norm]
@@ -198,6 +202,7 @@ forward:
     mov r9, [xb_buf]
     call matmul
 
+.no_logits:
     inc qword [pos]
     pop r15
     pop r14

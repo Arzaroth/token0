@@ -115,8 +115,11 @@ chat_turn:
     xor r14d, r14d
 .feed_loop:
     mov edi, [rbx + r14 * 4]
-    call forward
     inc r14
+    xor esi, esi
+    cmp r14, rbp
+    sete sil
+    call forward
     cmp r14, rbp
     jb .feed_loop
 
@@ -138,6 +141,7 @@ chat_turn:
     call put_token
     inc r13
     mov rdi, rbx
+    mov esi, 1
     call forward
     cmp r13, [max_new]
     jae .stopped
@@ -151,6 +155,7 @@ chat_turn:
     or rax, rdx
     mov [t_decoded], rax
     mov rdi, [sp_im_end]
+    xor esi, esi
     call forward
     mov rsi, str_nl
     mov edx, 1
@@ -158,6 +163,7 @@ chat_turn:
     call append_text
     mov rbx, [ids_buf]
     mov edi, [rbx]
+    xor esi, esi
     call forward
     call put_newline
     mov al, '['

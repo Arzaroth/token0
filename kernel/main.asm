@@ -153,6 +153,9 @@ run_tokens:
     je .bad_list
     mov r12, rsi
     mov rdi, rax
+    xor esi, esi
+    cmp byte [r12], ','
+    setne sil
     call forward_checked
     cmp byte [r12], ','
     jne .fed
@@ -187,6 +190,7 @@ run_tokens:
     dec r13
     jz .done
     mov rdi, rbx
+    mov esi, 1
     call forward_checked
     jmp .gen
 .done:
@@ -198,7 +202,7 @@ run_tokens:
     mov rsi, str_bad_tokens
     jmp panic
 
-; rdi = token. forward, after checking the id and the room left in the context.
+; rdi = token, rsi = logits flag. forward, after checking the id and the room left in the context.
 forward_checked:
     cmp rdi, [vocab]
     jae .bad_id
@@ -241,6 +245,7 @@ run_bench:
     jmp panic
 .fits:
     xor edi, edi
+    mov esi, 1
     call forward
     mov qword [pos], 0
     rdtsc
@@ -255,8 +260,11 @@ run_bench:
     xor edx, edx
     div qword [vocab]
     mov rdi, rdx
-    call forward
     inc rbx
+    xor esi, esi
+    cmp rbx, r12
+    sete sil
+    call forward
     jmp .prefill
 .prefilled:
     rdtsc
@@ -271,6 +279,7 @@ run_bench:
     mov rsi, [vocab]
     call argmax
     mov rdi, rax
+    mov esi, 1
     call forward
     inc rbx
     jmp .decode

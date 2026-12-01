@@ -36,7 +36,14 @@ def reference_tokens(model: modelfile.Model, tokens: list[int], n: int):
     return out
 
 
-@pytest.mark.parametrize("prompt", [[1, 2, 3], [490, 7, 7, 7, 120, 33, 0, 491]])
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        [1, 2, 3],
+        [490, 7, 7, 7, 120, 33, 0, 491],
+        [5, 300, 17, 17, 2, 481, 9, 60, 61, 62, 255, 1, 400, 33, 33, 128, 7, 8, 9, 10, 11],
+    ],
+)
 def test_kernel_matches_the_reference_bit_for_bit(kernel, tiny_model, tiny_model_path, prompt):
     assert kernel_tokens(tiny_model_path, prompt, 12) == reference_tokens(tiny_model, prompt, 12)
 
@@ -94,7 +101,9 @@ def test_truncated_model_panics(kernel, tiny_model_path, tmp_path):
 def test_qwen3_matches_the_reference():
     path = Path(os.environ["TOKEN0_MODEL"])
     model = modelfile.read(path)
-    prompt = [151644, 872, 198, 9707, 151645, 198, 151644, 77091, 198]
+    user = [9707, 11, 1246, 525, 498, 3351, 30, 358, 1079, 264, 1273, 315, 279, 5785, 1714, 13]
+    user += [576, 3974, 13876, 38835, 34208, 916, 279, 15678, 5562, 13, 7414, 13]
+    prompt = [151644, 872, 198, *user, 151645, 198, 151644, 77091, 198]
     got = kernel_tokens(path, prompt, 3, memory="4G")
     assert got == reference_tokens(model, prompt, 3)
 
@@ -196,7 +205,10 @@ def test_bench_longer_than_the_context_panics(kernel, tiny_model_path):
 
 
 def test_vnni_and_avx2_give_the_same_bits(kernel, tiny_model_path):
-    runs = [boot(f"{opt} tokens=4,5,6 n=6", initrd=tiny_model_path) for opt in ("", "novnni")]
+    runs = [
+        boot(f"{opt} tokens=4,5,6,7,8,9,10,11,12,13,14 n=6", initrd=tiny_model_path)
+        for opt in ("", "novnni")
+    ]
     assert b", AVX2" in runs[1].stdout
     gens = [re.findall(rb"gen \d+ [0-9a-f]+", r.stdout) for r in runs]
     assert len(gens[0]) == 6 and gens[0] == gens[1]

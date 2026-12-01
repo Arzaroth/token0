@@ -48,7 +48,6 @@ kmain:
     jmp qemu_exit
 .run:
     call simd_select
-    call tsc_calibrate
     call mem_init
     call smp_init
     call smp_print

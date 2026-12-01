@@ -116,16 +116,17 @@ pit_clock:
     mov rdx, r8
     ret
 
-; edi = PIT ticks. Busy-waits on PIT channel 2, giving up after a bounded
-; number of polls on boards where the 8254 is gated off.
+; edi = PIT ticks. Busy-waits that long on the running clock, giving up
+; after a bounded number of polls on boards where the 8254 is gated off.
 pit_wait:
-    call pit_start
-    mov r9d, PIT_SPIN_LIMIT
+    mov r9, rdi
+    add r9, [pit_ticks]
+    mov r10d, PIT_SPIN_LIMIT
 .wait:
     call pit_clock
-    cmp rax, rdi
+    cmp rax, r9
     jae .done
-    dec r9d
+    dec r10d
     jnz .wait
 .done:
     ret
@@ -245,6 +246,15 @@ smp_init:
     mov ecx, trampoline_end - trampoline
     rep movsb
 
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    call pit_start
+    call pit_clock
+    mov rbp, rax
+    mov r14, rdx
     mov esi, IPI_INIT
     call lapic_send
     mov edi, PIT_HZ / 100
@@ -269,25 +279,28 @@ smp_init:
     xor r12d, r12d
 .target:
     pop rbx
-    push r12
-    push r13
     mov ebx, SETTLE_MS_MAX
     xor r13d, r13d
+    mov r15, [pit_ticks]
+    add r15, PIT_HZ / 1000
     mov rsi, [ap_online]
+    mov r9d, PIT_SPIN_LIMIT
 .settle:
-    push rsi
-    mov edi, PIT_HZ / 1000
-    call pit_wait
-    pop rsi
-    mov rax, [ap_online]
-    lea rcx, [rax + 1]
+    call pit_clock
+    mov rcx, [ap_online]
     test r12, r12
-    jz .stable
-    cmp rcx, r12
+    jz .ms
+    lea rdx, [rcx + 1]
+    cmp rdx, r12
     jae .settled
-.stable:
-    cmp rax, rsi
-    mov rsi, rax
+.ms:
+    dec r9d
+    jz .settled
+    cmp rax, r15
+    jb .settle
+    add r15, PIT_HZ / 1000
+    cmp rcx, rsi
+    mov rsi, rcx
     je .same
     xor r13d, r13d
     jmp .tick
@@ -299,8 +312,23 @@ smp_init:
     dec ebx
     jnz .settle
 .settled:
+    call pit_clock
+    sub rax, rbp
+    jnz .ticks
+    inc eax
+.ticks:
+    mov rcx, rax
+    mov rax, rdx
+    sub rax, r14
+    mov edx, PIT_HZ
+    mul rdx
+    div rcx
+    mov [tsc_hz], rax
+    pop r15
+    pop r14
     pop r13
     pop r12
+    pop rbp
 
     mov rax, [ap_online]
     inc rax
@@ -442,23 +470,6 @@ share:
     div r9
     mov rdx, rax
     mov rax, r10
-    ret
-
-; Measures the TSC against 10 ms of PIT channel 2.
-tsc_calibrate:
-    rdtsc
-    shl rdx, 32
-    or rax, rdx
-    push rax
-    mov edi, PIT_HZ / 100
-    call pit_wait
-    rdtsc
-    shl rdx, 32
-    or rax, rdx
-    pop rdx
-    sub rax, rdx
-    imul rax, rax, 100
-    mov [tsc_hz], rax
     ret
 
 ; rdi = TSC ticks. Prints them as milliseconds.

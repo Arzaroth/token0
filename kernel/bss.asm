@@ -115,6 +115,8 @@ cur_layer:      resq 1
 scores_stride:  resq 1
 
 tsc_hz:         resq 1
+pit_ticks:      resq 1
+pit_last:       resw 1
 t_boot:         resq 1
 t_start:        resq 1
 t_prefilled:    resq 1

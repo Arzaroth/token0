@@ -71,30 +71,61 @@ bits 64
 
 ; ---------------------------------------------------------------- timing
 
-; edi = PIT ticks (< 65536). Busy-waits on PIT channel 2, giving up after a
-; bounded number of polls on boards where the 8254 is gated off.
-pit_wait:
+; Starts PIT channel 2 counting down from 65536, wrapping, as a clock that
+; pit_clock reads.
+pit_start:
     in al, 0x61
     and al, 0xFC
-    or al, 1
     out 0x61, al
     mov al, 0xB0
     out 0x43, al
-    mov eax, edi
+    xor eax, eax
     out 0x42, al
-    mov al, ah
     out 0x42, al
+    mov [pit_last], ax
+    mov [pit_ticks], rax
     in al, 0x61
-    and al, 0xFE
-    out 0x61, al
     or al, 1
     out 0x61, al
-    mov ecx, PIT_SPIN_LIMIT
+    ret
+
+; Returns rax = PIT ticks since pit_start, rdx = the TSC when the count was
+; latched. Must run at least every 54 ms to see every wrap.
+pit_clock:
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    mov r8, rax
+    mov al, 0x80
+    out 0x43, al
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    add r8, rax
+    rcr r8, 1
+    in al, 0x42
+    mov cl, al
+    in al, 0x42
+    mov ch, al
+    mov ax, [pit_last]
+    mov [pit_last], cx
+    sub ax, cx
+    movzx eax, ax
+    add rax, [pit_ticks]
+    mov [pit_ticks], rax
+    mov rdx, r8
+    ret
+
+; edi = PIT ticks. Busy-waits on PIT channel 2, giving up after a bounded
+; number of polls on boards where the 8254 is gated off.
+pit_wait:
+    call pit_start
+    mov r9d, PIT_SPIN_LIMIT
 .wait:
-    in al, 0x61
-    test al, 0x20
-    jnz .done
-    dec ecx
+    call pit_clock
+    cmp rax, rdi
+    jae .done
+    dec r9d
     jnz .wait
 .done:
     ret

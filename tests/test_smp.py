@@ -11,8 +11,8 @@ CPUS = re.compile(rb"cpus: (\d+), threads (\d+)")
 
 @pytest.mark.parametrize("smp", [2, 3, 8])
 def test_every_core_gives_the_same_bits(kernel, tiny_model, tiny_model_path, smp):
-    prompt = [5, 6, 7, 8, 9]
-    out = boot("tokens=5,6,7,8,9 n=6", initrd=tiny_model_path, smp=smp)
+    prompt = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    out = boot(f"tokens={','.join(map(str, prompt))} n=6", initrd=tiny_model_path, smp=smp)
     assert CPUS.search(out.stdout).groups() == (str(smp).encode(), str(smp).encode())
     got = [(int(t), int(b, 16)) for t, b in re.findall(rb"gen (\d+) ([0-9a-f]+)", out.stdout)]
     assert got == reference_tokens(tiny_model, prompt, 6)

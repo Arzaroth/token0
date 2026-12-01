@@ -11,14 +11,12 @@ chat_init:
     mov rdi, (LINE_MAX + 64) * 4
     call alloc
     mov [ids_buf], rax
-    mov rax, [sp_im_start]
-    mov [pf_prefix], eax
-    mov rdi, pf_prefix + 4
-    mov rsi, str_user
-    mov edx, USER_PREFIX
-    call encode
-    inc rax
-    mov [pf_prefix_n], rax
+    mov rdi, (LINE_MAX + 64) * 4
+    call alloc
+    mov [pf_ids], rax
+    mov rdi, (LINE_MAX + 1) * 16
+    call alloc
+    mov [pf_marks], rax
     mov rsi, str_opt_think
     call cmdline_flag
     setc byte [think_mode]
@@ -50,27 +48,153 @@ append_text:
     add r12, 4
 %endmacro
 
-; read_line's idle function while a chat line is typed: feeds the next turn's
-; opening tokens (<|im_start|>user\n) into the cache ahead of the message, as
-; one prefill.
+; Typing ahead: while a line is typed, the next turn's prompt is fed into the
+; cache from pf_base as far as it is known. pf_ids holds its ids, pf_queued of
+; them known so far; pf_marks holds (line bytes covered, ids that cover them)
+; pairs, the first one being the opening <|im_start|>user\n before any byte.
+; A piece of the line is known once it is a pretoken that ends before the end
+; of the line: pretoken_end only looks forward, so typing more cannot change
+; it.
+
+; Starts the next turn at pos with only its opening tokens known.
+pf_reset:
+    mov rax, [pos]
+    mov [pf_base], rax
+    mov rdi, [pf_ids]
+    mov rax, [sp_im_start]
+    mov [rdi], eax
+    add rdi, 4
+    mov rsi, str_user
+    mov edx, USER_PREFIX
+    call encode
+    inc rax
+    mov [pf_queued], rax
+    mov rdx, [pf_marks]
+    mov qword [rdx], 0
+    mov [rdx + 8], rax
+    mov qword [pf_n_marks], 1
+    ret
+
+; rdi = line, rsi = its length. Forgets the pieces the line no longer
+; vouches for: erased since the last call (line_low), now at the very end, or
+; any piece of a command. Rolls pos back to the last piece still known.
+pf_sync:
+    mov rcx, [line_low]
+    cmp rcx, rsi
+    jbe .low
+    mov rcx, rsi
+.low:
+    mov [line_low], rsi
+    xor r8d, r8d
+    test rsi, rsi
+    jz .marks
+    cmp byte [rdi], '/'
+    sete r8b
+.marks:
+    mov rdx, [pf_marks]
+    mov rax, [pf_n_marks]
+.pop:
+    cmp rax, 1
+    je .settled
+    mov r9, rax
+    shl r9, 4
+    mov r9, [rdx + r9 - 16]
+    test r8d, r8d
+    jnz .drop
+    cmp r9, rcx
+    ja .drop
+    cmp r9, rsi
+    jb .settled
+.drop:
+    dec rax
+    jmp .pop
+.settled:
+    mov [pf_n_marks], rax
+    shl rax, 4
+    mov rax, [rdx + rax - 8]
+    mov [pf_queued], rax
+    add rax, [pf_base]
+    cmp rax, [pos]
+    jae .done
+    mov [pos], rax
+.done:
+    ret
+
+; read_line's idle function for the chat: rdi = line, rsi = its length.
+; Encodes every piece now known, then feeds up to prefill_max known ids as one
+; batch. CF set when there was nothing to do.
 chat_idle:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    mov r12, rdi
+    mov r13, rsi
+    call pf_sync
+    xor r14d, r14d
+    test r13, r13
+    jz .feed
+    cmp byte [r12], '/'
+    je .feed
+.next_piece:
+    mov rax, [pf_n_marks]
+    shl rax, 4
+    add rax, [pf_marks]
+    mov rbx, [rax - 16]
+    cmp rbx, r13
+    jae .feed
+    mov rdi, rbx
+    call pretoken_end
+    cmp rax, r13
+    jae .feed
+    mov rbp, rax
+    lea rsi, [r12 + rbx]
+    mov rdx, rbp
+    sub rdx, rbx
+    mov rdi, [pf_queued]
+    shl rdi, 2
+    add rdi, [pf_ids]
+    call encode
+    add rax, [pf_queued]
+    mov [pf_queued], rax
+    mov rdx, [pf_n_marks]
+    mov rcx, rdx
+    shl rcx, 4
+    add rcx, [pf_marks]
+    mov [rcx], rbp
+    mov [rcx + 8], rax
+    inc rdx
+    mov [pf_n_marks], rdx
+    mov r14d, 1
+    jmp .next_piece
+.feed:
     mov rax, [pos]
     sub rax, [pf_base]
-    mov rsi, [pf_prefix_n]
+    mov rsi, [pf_queued]
     sub rsi, rax
-    jbe .nothing
+    jbe .done
+    cmp rsi, [prefill_max]
+    jbe .sized
+    mov rsi, [prefill_max]
+.sized:
     mov rdx, [pos]
     add rdx, rsi
     add rdx, PREFILL_SLACK
     cmp rdx, [ctx]
-    ja .nothing
-    lea rdi, [pf_prefix + rax * 4]
+    ja .done
+    mov rdi, [pf_ids]
+    lea rdi, [rdi + rax * 4]
     xor edx, edx
-    call prefill
-    clc
-    ret
-.nothing:
-    stc
+    call forward_batch
+    mov r14d, 1
+.done:
+    cmp r14d, 1
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
     ret
 
 ; rdx = message length; the message sits at line_buf + USER_PREFIX.
@@ -114,6 +238,9 @@ chat_turn:
     mov rbp, r12
     sub rbp, rbx
     shr rbp, 2
+    mov rax, [pos]
+    sub rax, [pf_base]
+    mov [pf_ahead], rax
 
     mov rsi, str_opt_print_tokens
     call cmdline_flag
@@ -129,6 +256,21 @@ chat_turn:
     inc r14
     cmp r14, rbp
     jb .print_id
+    call put_newline
+    cmp qword [pf_ahead], 0
+    je .no_print
+    mov rsi, str_ahead_ids
+    call puts
+    xor r14d, r14d
+.print_ahead:
+    mov rax, [pf_ids]
+    mov edi, [rax + r14 * 4]
+    call put_dec
+    mov al, ' '
+    call putc
+    inc r14
+    cmp r14, [pf_ahead]
+    jb .print_ahead
     call put_newline
 .no_print:
 
@@ -147,9 +289,7 @@ chat_turn:
     shl rdx, 32
     or rax, rdx
     mov [t_start], rax
-    mov rax, [pos]
-    sub rax, [pf_base]
-    mov [pf_ahead], rax
+    mov rax, [pf_ahead]
     lea rdi, [rbx + rax * 4]
     mov rsi, rbp
     sub rsi, rax
@@ -243,11 +383,11 @@ chat_turn:
 
 ; Single turn from prompt= (the rest of the command line), then exit.
 chat_prompt:
-    mov rsi, rax
+    push rax
+    call pf_reset
+    pop rsi
     mov rdi, [line_buf]
     add rdi, USER_PREFIX
-    mov rdx, [pos]
-    mov [pf_base], rdx
     xor edx, edx
 .copy:
     mov al, [rsi + rdx]
@@ -290,8 +430,7 @@ chat_loop:
     push rbx
     mov rsi, str_chat_hello
     call puts
-    mov rax, [pos]
-    mov [pf_base], rax
+    call pf_reset
 .prompt:
     mov rsi, str_prompt
     call puts
@@ -301,6 +440,10 @@ chat_loop:
     mov rdx, chat_idle
     call read_line
     mov rbx, rax
+    mov rdi, [line_buf]
+    add rdi, USER_PREFIX
+    mov rsi, rbx
+    call pf_sync
     test rbx, rbx
     jz .prompt
     mov rdi, [line_buf]
@@ -310,7 +453,7 @@ chat_loop:
     call line_is
     jne .not_clear
     mov qword [pos], 0
-    mov qword [pf_base], 0
+    call pf_reset
     mov rsi, str_cleared
     call puts
     jmp .prompt
@@ -345,8 +488,7 @@ chat_loop:
 .say:
     mov rdx, rbx
     call chat_turn
-    mov rax, [pos]
-    mov [pf_base], rax
+    call pf_reset
     jmp .prompt
 
 str_opt_think:        db "think", 0
@@ -357,6 +499,7 @@ str_nl:               db 10, 10
 str_assistant:        db "assistant", 10
 str_user:             db "user", 10
 str_prompt_ids:       db "prompt ids: ", 0
+str_ahead_ids:        db "ahead ids: ", 0
 str_context_full:     db "context full: /clear starts over", 10, 0
 str_tokens_stat:      db " tokens, ", 0
 str_prefill_stat:     db " tok/s prefill, ", 0

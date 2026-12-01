@@ -89,8 +89,11 @@ ids_buf:        resq 1
 max_new:        resq 1
 pf_base:        resq 1
 pf_ahead:       resq 1
-pf_prefix_n:    resq 1
-pf_prefix:      resd 8
+pf_ids:         resq 1
+pf_queued:      resq 1
+pf_marks:       resq 1
+pf_n_marks:     resq 1
+line_low:       resq 1
 think_mode:     resb 1
 last_cr:        resb 1
 serial_present: resb 1

@@ -16,6 +16,7 @@ PIT_SPIN_LIMIT  equ 1 << 24
 SETTLE_MS_MAX   equ 100
 SETTLE_STABLE   equ 10
 TSC_CAL_MS      equ 2
+TSC_CAL_TRIES   equ 4
 LAPIC_EOI       equ 0xB0
 LAPIC_SVR       equ 0xF0
 LAPIC_ICR_LO    equ 0x300
@@ -91,7 +92,8 @@ pit_start:
     ret
 
 ; Returns rax = PIT ticks since pit_start, rdx = the TSC when the count was
-; latched. Must run at least every 54 ms to see every wrap.
+; latched. Must run at least every 54 ms to see every wrap; OUT2 (port 0x61
+; bit 5) is set once 65536 ticks have passed, wraps seen or not.
 pit_clock:
     rdtsc
     shl rdx, 32
@@ -305,12 +307,30 @@ smp_init:
     dec ebx
     jnz .settle
 .settled:
+    mov ebx, TSC_CAL_TRIES
     lea rdi, [rbp + PIT_HZ * TSC_CAL_MS / 1000]
     sub rdi, [pit_ticks]
     jbe .calibrate
     call pit_wait
 .calibrate:
     call pit_clock
+    mov r15, rax
+    mov r13, rdx
+    in al, 0x61
+    test al, 0x20
+    jz .scale
+    dec ebx
+    jz .scale
+    call pit_start
+    call pit_clock
+    mov rbp, rax
+    mov r14, rdx
+    mov edi, PIT_HZ * TSC_CAL_MS / 1000
+    call pit_wait
+    jmp .calibrate
+.scale:
+    mov rdx, r13
+    mov rax, r15
     sub rax, rbp
     jnz .ticks
     inc eax

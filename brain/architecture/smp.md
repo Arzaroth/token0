@@ -71,11 +71,11 @@ for in full rather than trusting a quiet spell.
 | Job | Split | Per worker |
 |---|---|---|
 | `job_matvec` (every matmul, the LM head included) | output rows | nothing: activations are quantised once by the BSP |
-| `job_attend` | query heads | a scores row (`scores_stride` bytes apart) |
+| `job_attend` | kv heads, each with its group of query heads, so no two cores read the same cache rows | a scores row (`scores_stride` bytes apart) |
 
 Each output element is computed by exactly one worker with the same
 instructions in the same order, so the logits are bit-identical for any
-core count (`tests/test_smp.py`). RMSNorm, RoPE, the KV copy and the
+core count (`tests/test_smp.py`). RMSNorm, RoPE, the f16 KV store and the
 activation quantisation stay on the BSP: they are a few microseconds per
 layer.
 

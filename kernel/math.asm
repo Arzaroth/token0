@@ -13,8 +13,18 @@
 
 ; rdi = f32 vector, rsi = length (multiple of 32). Fills act_q and act_d.
 quantize_act:
-    mov r8, [act_q]
-    mov r9, [act_d]
+    mov rdx, [act_q]
+    mov rcx, [act_d]
+    mov r8d, 32
+
+; rdi = f32 vector, rsi = length (multiple of 32), rdx = int8 out, rcx = f32
+; scales out, r8 = bytes from one int8 block to the next (scales: r8 / 8).
+quantize_strided:
+    mov r9, rcx
+    mov rcx, r8
+    shr rcx, 3
+    mov r10, r8
+    mov r8, rdx
     vmovaps ymm15, [c_abs_mask]
     vmovdqa ymm14, [c_pack_order]
 .block:
@@ -57,8 +67,8 @@ quantize_act:
     vpermd ymm0, ymm14, ymm0
     vmovdqu [r8], ymm0
     add rdi, 128
-    add r8, 32
-    add r9, 4
+    add r8, r10
+    add r9, rcx
     sub rsi, 32
     jnz .block
     ret

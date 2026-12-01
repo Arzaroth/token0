@@ -99,6 +99,20 @@ def gens(stdout: bytes) -> list[tuple[int, int]]:
     return [(int(t), int(b, 16)) for t, b in re.findall(rb"gen (\d+) ([0-9a-f]{16})", stdout)]
 
 
+def screendump_and_quit(qemu: subprocess.Popen, monitor: Path, shot: Path) -> None:
+    with socket.socket(socket.AF_UNIX) as mon:
+        mon.settimeout(60)
+        mon.connect(str(monitor))
+        mon.sendall(f"screendump {shot}\n".encode())
+        replies = b""
+        while replies.count(b"(qemu)") < 2:
+            reply = mon.recv(4096)
+            assert reply, replies
+            replies += reply
+        mon.sendall(b"quit\n")
+        qemu.wait(timeout=30)
+
+
 def test_bios_boot(iso, tiny_model):
     stdout = boot_iso(iso, [])
     assert gens(stdout) == reference_tokens(tiny_model, [1, 2, 3], 3)
@@ -128,17 +142,7 @@ def test_uefi_framebuffer_shows_the_console(chat_iso, tmp_path):
         while not (serial.exists() and b"\n> " in serial.read_bytes()):
             assert time.monotonic() < deadline and qemu.poll() is None, serial.read_bytes()[-2000:]
             time.sleep(0.2)
-        with socket.socket(socket.AF_UNIX) as mon:
-            mon.settimeout(60)
-            mon.connect(str(monitor))
-            mon.sendall(f"screendump {shot}\n".encode())
-            replies = b""
-            while replies.count(b"(qemu)") < 2:
-                reply = mon.recv(4096)
-                assert reply, replies
-                replies += reply
-            mon.sendall(b"quit\n")
-            qemu.wait(timeout=30)
+        screendump_and_quit(qemu, monitor, shot)
     finally:
         qemu.kill()
     width, height = map(int, re.search(rb"screen: (\d+)x(\d+)", serial.read_bytes()).groups())

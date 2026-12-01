@@ -302,6 +302,11 @@ smp_init:
     xor r13d, r13d
     jmp .tick
 .same:
+    test r12, r12
+    jz .count
+    test rcx, rcx
+    jz .tick
+.count:
     inc r13d
     cmp r13, [rsp]
     jae .settled

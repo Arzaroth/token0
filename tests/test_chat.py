@@ -10,6 +10,7 @@ from token0 import bpe
 from token0.reference import Reference
 
 PROMPT_IDS = re.compile(rb"prompt ids: ([0-9 ]+)")
+AHEAD_IDS = re.compile(rb"ahead ids: ([0-9 ]+)")
 
 
 def run_chat(model_path, lines: list[str], append: str = "", memory: str = "512M"):
@@ -195,3 +196,53 @@ def test_full_context_after_typing_ahead_leaves_the_cache_as_it_was(
     assert b"context full" in out
     (reply,) = replies(out, ["hi"])
     assert reply == reference_chat(tiny_model, ["hi"], 4)[0]
+
+
+def ids(pattern: re.Pattern[bytes], out: bytes) -> list[list[int]]:
+    return [list(map(int, m.split())) for m in pattern.findall(out)]
+
+
+def check_typed_ahead(model, out: bytes, lines: list[str], n: int) -> list[list[int]]:
+    v, table = model.vocab, model.merge_table
+    prompts, ahead = ids(PROMPT_IDS, out), ids(AHEAD_IDS, out)
+    assert prompts == [bpe.chat_prompt(v, table, t.encode(), think=False) for t in lines]
+    assert len(ahead) == len(lines)
+    for prompt, fed in zip(prompts, ahead, strict=True):
+        assert prompt[: len(fed)] == fed
+    got = re.findall(rb"ahead ids: [0-9 ]*\n(.*?)\n\[", out, re.DOTALL)
+    assert got == reference_chat(model, lines, n)
+    return ahead
+
+
+@pytest.mark.parametrize("smp", [1, 4])
+def test_finished_words_are_fed_while_typing(kernel, tiny_model, tiny_model_path, smp):
+    pieces = [b"It's 2026: ", b"we're running ", b"Qwen3 on bare", b" metal!\n"]
+    lines = ["It's 2026: we're running Qwen3 on bare metal!"]
+    out = typed_chat(tiny_model_path, pieces, "n=10 print_tokens", smp=smp)
+    (fed,) = check_typed_ahead(tiny_model, out, lines, 10)
+    v, table = tiny_model.vocab, tiny_model.merge_table
+    known = b"user\nIt's 2026: we're running Qwen3 on"
+    assert len(fed) >= 1 + len(bpe.encode(v, table, known))
+    assert b", %d typed ahead, " % len(fed) in out
+
+
+def test_backspace_past_a_fed_word_rolls_back(kernel, tiny_model, tiny_model_path):
+    pieces = [
+        b"Write a haiku ",
+        b"\x7f" * 6,
+        b"poem about the sea",
+        b"\x7f" * 3 + b"lake\n",
+        b"hello world ",
+        b"\x7f" * 12 + b"hey there friend\n",
+    ]
+    lines = ["Write a poem about the lake", "hey there friend"]
+    out = typed_chat(tiny_model_path, pieces, "n=10 print_tokens")
+    check_typed_ahead(tiny_model, out, lines, 10)
+
+
+def test_a_line_that_becomes_a_command_feeds_nothing(kernel, tiny_model, tiny_model_path):
+    pieces = [b"hello big world ", b"\x7f" * 16 + b"/think", b"\n", b"/nothink\n", b"hi\n"]
+    out = typed_chat(tiny_model_path, pieces, "n=10 print_tokens")
+    assert b"thinking on" in out and b"thinking off" in out
+    (fed,) = check_typed_ahead(tiny_model, out, ["hi"], 10)
+    assert len(fed) == 1 + len(bpe.encode(tiny_model.vocab, tiny_model.merge_table, b"user\n"))

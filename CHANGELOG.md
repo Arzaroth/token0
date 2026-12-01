@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
 ### Changed
 
 - The UEFI framebuffer console scrolls about 8x faster (at 1080p a

@@ -15,6 +15,7 @@ CR0_PE_ET       equ 0x11
 PIT_SPIN_LIMIT  equ 1 << 24
 SETTLE_MS_MAX   equ 100
 SETTLE_STABLE   equ 10
+TSC_CAL_MS      equ 2
 LAPIC_EOI       equ 0xB0
 LAPIC_SVR       equ 0xF0
 LAPIC_ICR_LO    equ 0x300
@@ -255,13 +256,16 @@ smp_init:
     call pit_clock
     mov rbp, rax
     mov r14, rdx
+    call sipi_delays
+    push rdx
+    push rax
     mov esi, IPI_INIT
     call lapic_send
-    mov edi, PIT_HZ / 100
+    pop rdi
     call pit_wait
     mov esi, IPI_STARTUP
     call lapic_send
-    mov edi, PIT_HZ / 5000
+    pop rdi
     call pit_wait
     mov esi, IPI_STARTUP
     call lapic_send
@@ -312,6 +316,11 @@ smp_init:
     dec ebx
     jnz .settle
 .settled:
+    lea rdi, [rbp + PIT_HZ * TSC_CAL_MS / 1000]
+    sub rdi, [pit_ticks]
+    jbe .calibrate
+    call pit_wait
+.calibrate:
     call pit_clock
     sub rax, rbp
     jnz .ticks
@@ -348,6 +357,51 @@ smp_init:
 .threads:
     mov [n_workers], rbx
     lock inc qword [workers_set]
+    pop rbx
+    ret
+
+; Returns rax = PIT ticks from INIT to the first STARTUP, rdx = ticks between
+; the two STARTUPs.
+sipi_delays:
+    push rbx
+    xor eax, eax
+    cpuid
+    mov r8d, ebx
+    mov eax, 1
+    cpuid
+    mov ecx, eax
+    shr ecx, 8
+    and ecx, 0xF
+    cmp ecx, 0xF
+    jne .family
+    shr eax, 20
+    movzx eax, al
+    add ecx, eax
+.family:
+    cmp r8d, 'Genu'
+    jne .amd
+    cmp ecx, 6
+    jae .modern
+    jmp .legacy
+.amd:
+    cmp r8d, 'Auth'
+    jne .hygon
+    cmp ecx, 0xF
+    jae .modern
+    jmp .legacy
+.hygon:
+    cmp r8d, 'Hygo'
+    jne .legacy
+    cmp ecx, 0x18
+    jae .modern
+.legacy:
+    mov eax, PIT_HZ / 100
+    mov edx, PIT_HZ / 5000
+    pop rbx
+    ret
+.modern:
+    xor eax, eax
+    mov edx, PIT_HZ / 50000
     pop rbx
     ret
 

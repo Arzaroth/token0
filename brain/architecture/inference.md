@@ -14,7 +14,7 @@ add (no FMA) in fixed orders, so the two agree bit for bit
    - Each q and k head: `rmsnorm(head, q_norm / k_norm)`, then RoPE
      (rotate-half: `x1*cos - x2*sin`, `x2*cos + x1*sin`) from the table row
      of the position.
-   - k and v go to the cache; attention per q head over kv head
+   - k and v go to the cache as f16; attention per q head over kv head
      `h / (heads / kv heads)`: scores `lane_sum(q * k) * (1 / sqrt(head_dim))`,
      softmax (max, exp, sequential sum, multiply by `1 / sum`), output
      accumulated over positions in order.
@@ -46,9 +46,9 @@ add (no FMA) in fixed orders, so the two agree bit for bit
   the address of a layer's tensor. `model_init` allocates `x`, `xb`, `qkv`,
   `att`, `gate/up`, `h`, `logits`, the int8 activation buffer and its scales,
   the scores row, and the KV caches.
-- **KV cache**: f32, `[layer][kv head][position][head_dim]`, so attention
+- **KV cache**: f16, `[layer][kv head][position][head_dim]`, so attention
   streams one contiguous run per kv head. Context = `ctx=` or 2048, capped by
-  the file's RoPE table. Qwen3-0.6B at 2048 takes 448 MiB for both caches.
+  the file's RoPE table. Qwen3-0.6B at 2048 takes 224 MiB for both caches.
 - **Matmul** (`matmul` = `quantize_act` + `matvec_rows`, which jumps to
   the AVX2 or the VNNI loop picked at boot, see
   [performance](performance.md)): rows
@@ -60,12 +60,12 @@ add (no FMA) in fixed orders, so the two agree bit for bit
 - **quantize_act**: max of `|x|` per block, `d = max / 127`,
   `1 / d` (0 when `d` is 0), `vcvtps2dq` (round to nearest even),
   `vpackssdw`, `vpacksswb`, then `vpermd` to undo the per-lane interleave.
-- **attend**: scores, max, `vexp` over the row in chunks of 8 (the scores
+- **attend**: keys and values widened from f16 with `vcvtph2ps`; scores, max, `vexp` over the row in chunks of 8 (the scores
   buffer has 8 floats of slack), sequential sum, then the weighted sum of
   values accumulated position by position.
 - **forward**: embedding row (`dequant_row`), per layer the steps above, the
   q and k heads normalised and rotated in place in the QKV buffer, k and v
-  copied into the cache at `pos`, then the LM head; `pos` advances.
+  rounded to f16 (`vcvtps2ph`, nearest even) into the cache at `pos`, then the LM head; `pos` advances.
 
 ## Sources
 

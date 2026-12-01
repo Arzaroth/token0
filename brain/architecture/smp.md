@@ -16,7 +16,10 @@ worker.
 2. It works out how many cores to expect (`expected_cpus`): the enabled
    local APIC and x2APIC entries of the ACPI MADT (`kernel/acpi.asm`: the
    RSDP from the EBDA's first KiB or `0xE0000-0xFFFFF`, then the RSDT or
-   XSDT, every table checksummed and bounds-checked), capped at 64. Without
+   XSDT, every table checksummed and bounds-checked), capped at 64. As in
+   Linux, x2APIC entries below ID `0xFF` are ignored when there are local
+   APIC entries (some firmware lists those processors twice), and invalid
+   IDs never count. Without
    a MADT (GRUB under UEFI leaves no RSDP in low memory) it falls back to
    CPUID leaf 1's `EBX[23:16]`, trusted only when HTT is set and it is above
    1; that counts one package only.
@@ -82,7 +85,10 @@ There is no separate calibration: the PIT clock runs from just before the
 INIT to the end of the wait for the cores (2 ms at least), and `smp_init`
 sets `tsc_hz` = TSC ticks x 1193182 / PIT ticks over that window. Under KVM
 on the development machine it lands within 0.03% of the host's refined TSC
-calibration.
+calibration. If OUT2 (port `0x61` bit 5) is high when the window closes,
+65536 ticks have passed since `pit_start` and a wrap may have gone unseen
+(the host descheduled the BSP for more than 55 ms), so the TSC is
+calibrated again over a fresh 2 ms window, up to four times.
 `put_ms` and `put_rate` print ticks as milliseconds and counts per second.
 The boot line reports the TSC (which starts at reset) and the TSC since
 `entry32`.

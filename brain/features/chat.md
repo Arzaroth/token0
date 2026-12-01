@@ -7,20 +7,39 @@ chat on COM1, the screen (VGA text, or the framebuffer under UEFI) and the PS/2 
 ```
 > What is the capital of France?
 The capital of France is **Paris**.
-[9 tokens, 93.3 tok/s prefill, 104.3 tok/s decode, context 30/2048]
+[9 tokens, 144.3 tok/s prefill, 9 typed ahead, 105.0 tok/s decode, context 30/2048]
 ```
 
 - **Input**: `read_line` polls COM1 and the keyboard together and echoes on
   both outputs. CR, LF and CRLF end a line; empty lines are ignored;
   backspace (BS or DEL) removes a whole UTF-8 character; other control bytes
-  are dropped. Lines hold up to 4096 bytes.
+  are dropped. Lines hold up to 4096 bytes. While no key is waiting it
+  calls an idle function, then warms the model
+  ([performance](../architecture/performance.md)).
+- **Typing ahead**: the chat's idle function feeds the next turn's prompt
+  into the cache while the line is still being typed, at most one prefill
+  block (`prefill_max` tokens) per call so a key never waits longer than one
+  block's forward pass. First the opening
+  `<|im_start|>user\n`, then every pretoken of the line that ends before
+  the line does: `pretoken_end` only looks forward, so typing more cannot
+  change such a pretoken, and the pieces encode to the start of the whole
+  line's tokens (`tests/test_bpe.py` checks this against Hugging Face). Each
+  fed piece leaves a mark (bytes covered, ids); a backspace past a mark, or
+  a mark that ends the line again, rolls `pos` back to the previous one, and
+  the cache entries past `pos` are overwritten later. `read_line` keeps the
+  shortest the line has been since the last idle call (`line_low`), so a
+  burst of backspaces between two calls is not missed. Command lines feed
+  nothing past the opening, and a turn that ends up not fitting the context
+  rolls back to where it started. At Enter the turn prefills only what
+  is left, in blocks: the last pretoken and the closing template.
 - **A turn**: the message goes through the chat template
   ([tokenizer](../architecture/tokenizer.md)), then greedy generation
   prints each token's bytes as it comes, until `<|im_end|>`,
   `<|endoftext|>`, `n=` tokens, or two positions before the context ends.
   The turn is then closed in the cache with `<|im_end|>` and a newline, so
   the next message continues the conversation. The status line gives the
-  tokens generated, the prompt's prefill rate, the decode rate (TSC-timed,
+  tokens generated, the prefill rate of the prompt tokens fed after Enter,
+  how many were typed ahead (when any were), the decode rate (TSC-timed,
   printing included) and the context used.
 - **Context full**: a message that does not fit (with room for one token of
   reply) is refused with `context full: /clear starts over`.
@@ -40,4 +59,4 @@ The capital of France is **Paris**.
 ## Sources
 
 - `kernel/chat.asm`, `kernel/keyboard.asm`, `kernel/tokenizer.asm`,
-  `tests/test_chat.py`
+  `tests/test_chat.py`, `tests/test_bpe.py`

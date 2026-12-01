@@ -1,5 +1,7 @@
 import os
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -14,17 +16,15 @@ def qemu_accel() -> list[str]:
     return ["-cpu", "max"]
 
 
-def boot(
+def qemu_cmd(
     append: str,
     *,
     initrd: Path | None = None,
     memory: str = "512M",
     smp: int | str = 1,
-    stdin: bytes = b"",
-    timeout: float = 60,
     cpu_extra: str = "",
     machine: str = "",
-) -> subprocess.CompletedProcess[bytes]:
+) -> list[str]:
     accel = qemu_accel()
     if cpu_extra:
         accel[-1] += "," + cpu_extra
@@ -45,7 +45,64 @@ def boot(
         cmd += ["-initrd", str(initrd)]
     if machine:
         cmd += ["-machine", machine]
+    return cmd
+
+
+def boot(
+    append: str,
+    *,
+    initrd: Path | None = None,
+    memory: str = "512M",
+    smp: int | str = 1,
+    stdin: bytes = b"",
+    timeout: float = 60,
+    cpu_extra: str = "",
+    machine: str = "",
+) -> subprocess.CompletedProcess[bytes]:
+    cmd = qemu_cmd(
+        append, initrd=initrd, memory=memory, smp=smp, cpu_extra=cpu_extra, machine=machine
+    )
     return subprocess.run(cmd, input=stdin, capture_output=True, timeout=timeout, check=False)
+
+
+def boot_typed(
+    append: str,
+    pieces: list[bytes],
+    *,
+    initrd: Path | None = None,
+    memory: str = "512M",
+    smp: int | str = 1,
+    pause: float = 0.3,
+    timeout: float = 60,
+) -> subprocess.CompletedProcess[bytes]:
+    """Boots, waits for the first prompt, then writes each piece after a pause."""
+    cmd = qemu_cmd(append, initrd=initrd, memory=memory, smp=smp)
+    proc = subprocess.Popen(
+        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    )
+    out = bytearray()
+    prompted = threading.Event()
+
+    def read() -> None:
+        while chunk := os.read(proc.stdout.fileno(), 4096):
+            out.extend(chunk)
+            if b"\n> " in out:
+                prompted.set()
+
+    reader = threading.Thread(target=read)
+    reader.start()
+    try:
+        prompted.wait(timeout)
+        for piece in pieces:
+            time.sleep(pause)
+            proc.stdin.write(piece)
+            proc.stdin.flush()
+        proc.stdin.close()
+        proc.wait(timeout)
+    finally:
+        proc.kill()
+        reader.join()
+    return subprocess.CompletedProcess(cmd, proc.returncode, bytes(out), b"")
 
 
 @pytest.fixture(scope="session")

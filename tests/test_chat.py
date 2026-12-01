@@ -4,7 +4,7 @@ import time
 
 import numpy as np
 import pytest
-from conftest import KERNEL, boot, qemu_accel
+from conftest import KERNEL, boot, boot_typed, qemu_accel
 
 from token0 import bpe
 from token0.reference import Reference
@@ -137,7 +137,10 @@ def test_n_zero_means_until_the_context_fills(kernel, tiny_model_path, n):
 def test_timings_are_reported(kernel, tiny_model_path):
     out = run_chat(tiny_model_path, ["hi"], "n=3")
     assert re.search(rb"ready: \d+ ms after power-on, \d+ ms in the kernel", out)
-    assert re.search(rb"\[3 tokens, \d+\.\d tok/s prefill, \d+\.\d tok/s decode, context", out)
+    assert re.search(
+        rb"\[3 tokens, \d+\.\d tok/s prefill, (\d+ typed ahead, )?\d+\.\d tok/s decode, context",
+        out,
+    )
 
 
 def test_keyboard_works_without_a_serial_port(kernel, tiny_model_path):
@@ -163,3 +166,32 @@ def test_keyboard_works_without_a_serial_port(kernel, tiny_model_path):
         qemu.wait()
         qemu.stdin.close()
     assert qemu.returncode == 1
+
+
+def typed_chat(model_path, pieces: list[bytes], append: str = "", smp: int = 1) -> bytes:
+    out = boot_typed(append, [*pieces, b"/halt\n"], initrd=model_path, smp=smp)
+    assert out.returncode == 1, out.stdout.decode(errors="replace")
+    return out.stdout.replace(b"\r\n", b"\n")
+
+
+def test_opening_tokens_are_fed_while_waiting(kernel, tiny_model, tiny_model_path):
+    messages = ["hi", "hello"]
+    out = typed_chat(tiny_model_path, [b"hi\n", b"/nothink\n", b"hello\n"], "n=10")
+    assert replies(out, messages) == reference_chat(tiny_model, messages, 10)
+    opening = 1 + len(bpe.encode(tiny_model.vocab, tiny_model.merge_table, b"user\n"))
+    assert out.count(b", %d typed ahead, " % opening) == 2
+
+
+def test_clear_feeds_the_opening_tokens_again(kernel, tiny_model, tiny_model_path):
+    out = typed_chat(tiny_model_path, [b"hi\n", b"/clear\n", b"hi\n"], "n=4")
+    first, second = replies(out, ["hi", "hi"])
+    assert first == second == reference_chat(tiny_model, ["hi"], 4)[0]
+
+
+def test_full_context_after_typing_ahead_leaves_the_cache_as_it_was(
+    kernel, tiny_model, tiny_model_path
+):
+    out = typed_chat(tiny_model_path, [b"x " * 70 + b"\n", b"hi\n"], "ctx=64 n=4")
+    assert b"context full" in out
+    (reply,) = replies(out, ["hi"])
+    assert reply == reference_chat(tiny_model, ["hi"], 4)[0]

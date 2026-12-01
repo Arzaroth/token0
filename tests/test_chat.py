@@ -1,8 +1,10 @@
 import re
+import subprocess
+import time
 
 import numpy as np
 import pytest
-from conftest import boot
+from conftest import KERNEL, boot, qemu_accel
 
 from token0 import bpe
 from token0.reference import Reference
@@ -136,3 +138,28 @@ def test_timings_are_reported(kernel, tiny_model_path):
     out = run_chat(tiny_model_path, ["hi"], "n=3")
     assert re.search(rb"ready: \d+ ms after power-on, \d+ ms in the kernel", out)
     assert re.search(rb"\[3 tokens, \d+\.\d tok/s prefill, \d+\.\d tok/s decode, context", out)
+
+
+def test_keyboard_works_without_a_serial_port(kernel, tiny_model_path):
+    cmd = [
+        "qemu-system-x86_64", *qemu_accel(), "-m", "512M",
+        "-display", "none", "-serial", "none", "-monitor", "stdio", "-no-reboot",
+        "-device", "isa-debug-exit,iobase=0xf4,iosize=4",
+        "-kernel", str(KERNEL), "-initrd", str(tiny_model_path), "-append", "n=1",
+    ]  # fmt: skip
+    keys = b"".join(b"sendkey %s\n" % k for k in [b"ret", b"slash", b"h", b"a", b"l", b"t", b"ret"])
+    qemu = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, bufsize=0)
+    assert qemu.stdin is not None
+    deadline = time.monotonic() + 60
+    try:
+        while qemu.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.5)
+            qemu.stdin.write(keys)
+    except BrokenPipeError:
+        pass
+    finally:
+        if qemu.poll() is None:
+            qemu.kill()
+        qemu.wait()
+        qemu.stdin.close()
+    assert qemu.returncode == 1

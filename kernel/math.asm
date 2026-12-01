@@ -16,10 +16,14 @@ quantize_act:
     mov rdx, [act_q]
     mov rcx, [act_d]
     mov r8d, 32
+    xor r9d, r9d
 
 ; rdi = f32 vector, rsi = length (multiple of 32), rdx = int8 out, rcx = f32
-; scales out, r8 = bytes from one int8 block to the next (scales: r8 / 8).
+; scales out, r8 = bytes from one int8 block to the next (scales: r8 / 8),
+; r9 = byte xored into every int8 (0x80 stores them biased, as unsigned).
 quantize_strided:
+    vmovd xmm13, r9d
+    vpbroadcastb ymm13, xmm13
     mov r9, rcx
     mov rcx, r8
     shr rcx, 3
@@ -65,6 +69,7 @@ quantize_strided:
     vpackssdw ymm2, ymm2, ymm3
     vpacksswb ymm0, ymm0, ymm2
     vpermd ymm0, ymm14, ymm0
+    vpxor ymm0, ymm0, ymm13
     vmovdqu [r8], ymm0
     add rdi, 128
     add r8, r10
@@ -165,12 +170,21 @@ matvec_rows:
 MATVEC_ROWS matvec_rows_avx2, 0
 MATVEC_ROWS matvec_rows_vnni, 1
 
-PREFILL_MAX     equ 8
+PREFILL_MAX     equ 16
+PREFILL_AVX2    equ 8
+%if PREFILL_MAX > 16 || PREFILL_AVX2 > 8
+%error "a block's scales are read as one zmm (VNNI) or ymm (AVX2)"
+%endif
+
+; Accumulator of token t: ymm0-ymm7, then ymm16 up (EVEX only).
+%define ACC(t) ymm %+ %eval(t + 8 * (t >= 8))
 
 ; A row against batch_n tokens at once, in the order matvec_rows takes for one:
 ; block j of every group of four goes to the j-th accumulator, the four
 ; summed pairwise at the end. The accumulators are walked one j at a time so
-; a token needs one register, not four.
+; a token needs one register, not four. The VNNI version takes the
+; activations biased by 128 and starts each lane at -128 times its weights,
+; which gives matvec_rows' int32 lane sums without a sign fix per token.
 %macro MATMAT_ROWS 3
 %1:
     push rbx
@@ -179,10 +193,12 @@ PREFILL_MAX     equ 8
     push r13
     push r14
     push r15
-    sub rsp, 4 * %3 * 32
+    sub rsp, 4 * %3 * 32 + 64
     cmp rcx, r8
     jae .done
-%if %2 == 0
+%if %2
+    vpbroadcastb ymm15, [c_bias]
+%else
     vmovdqa ymm15, [c_ones16]
 %endif
     mov r13, r9
@@ -209,33 +225,49 @@ PREFILL_MAX     equ 8
     shr r12, 7
 %assign t 0
 %rep %3
-    vxorps ymm %+ t, ymm %+ t, ymm %+ t
+    vpxord ACC(t), ACC(t), ACC(t)
 %assign t t + 1
 %endrep
 .group:
     prefetcht0 [rax + PREFETCH_AHEAD]
     prefetcht0 [rax + PREFETCH_AHEAD + 64]
     vmovdqu ymm14, [rax]
-    vpabsb ymm13, ymm14
+%if %3 > 8
+    vpbroadcastw ymm12, [rcx]
+    vcvtph2ps zmm12, ymm12
+    vmulps zmm12, zmm12, [rbp]
+    vmovups [rsp + 4 * %3 * 32], zmm12
+%else
     vpbroadcastw xmm12, [rcx]
     vcvtph2ps ymm12, xmm12
+    vmulps ymm12, ymm12, [rbp]
+    vmovups [rsp + 4 * %3 * 32], ymm12
+%endif
+%if %2
+    vpxor xmm13, xmm13, xmm13
+    vpdpbusd ymm13, ymm15, ymm14
+    vpxor xmm12, xmm12, xmm12
+    vpsubd ymm13, ymm12, ymm13
+%else
+    vpabsb ymm13, ymm14
+%endif
 %assign t 0
 %rep %3
     vmovdqu ymm11, [rbx + 32 * t]
-    vpsignb ymm11, ymm11, ymm14
 %if %2
-    vpxor ymm9, ymm9, ymm9
-    vpdpbusd ymm9, ymm13, ymm11
-    vcvtdq2ps ymm11, ymm9
+    vmovdqa ymm10, ymm13
+    vpdpbusd ymm10, ymm11, ymm14
+    vcvtdq2ps ymm11, ymm10
+    vmulps ymm11, ymm11, [rsp + 4 * %3 * 32 + 4 * t]{1to8}
 %else
+    vpsignb ymm11, ymm11, ymm14
     vpmaddubsw ymm11, ymm13, ymm11
     vpmaddwd ymm11, ymm11, ymm15
     vcvtdq2ps ymm11, ymm11
-%endif
-    vbroadcastss ymm10, [rbp + 4 * t]
-    vmulps ymm10, ymm12, ymm10
+    vbroadcastss ymm10, [rsp + 4 * %3 * 32 + 4 * t]
     vmulps ymm11, ymm11, ymm10
-    vaddps ymm %+ t, ymm %+ t, ymm11
+%endif
+    vaddps ACC(t), ACC(t), ymm11
 %assign t t + 1
 %endrep
     add rax, 128
@@ -247,7 +279,7 @@ PREFILL_MAX     equ 8
     imul r12, r11, %3 * 32
 %assign t 0
 %rep %3
-    vmovups [rsp + r12 + 32 * t], ymm %+ t
+    vmovups [rsp + r12 + 32 * t], ACC(t)
 %assign t t + 1
 %endrep
     inc r11
@@ -272,7 +304,7 @@ PREFILL_MAX     equ 8
     cmp r15, r8
     jb .row
 .done:
-    add rsp, 4 * %3 * 32
+    add rsp, 4 * %3 * 32 + 64
     pop r15
     pop r14
     pop r13
@@ -286,15 +318,19 @@ PREFILL_MAX     equ 8
 ; token's output row to the next. act_q and act_d hold the tokens interleaved
 ; block by block.
 %assign n 2
-%rep PREFILL_MAX - 1
+%rep PREFILL_AVX2 - 1
 MATMAT_ROWS matmat_rows_avx2_ %+ n, 0, n
+%assign n n + 1
+%endrep
+%assign n 2
+%rep PREFILL_MAX - 1
 MATMAT_ROWS matmat_rows_vnni_ %+ n, 1, n
 %assign n n + 1
 %endrep
 
 matmat_avx2:
 %assign n 2
-%rep PREFILL_MAX - 1
+%rep PREFILL_AVX2 - 1
     dq matmat_rows_avx2_ %+ n
 %assign n n + 1
 %endrep
@@ -329,6 +365,7 @@ matmul_batch:
     add rcx, [act_d]
     mov r8, [batch_n]
     shl r8, 5
+    mov r9, [act_bias]
     call quantize_strided
     mov rax, [mm_cols]
     lea rbx, [rbx + rax * 4]
@@ -626,6 +663,8 @@ c_abs_mask:     times 8 dd 0x7FFFFFFF
 c_sign_mask:    times 8 dd 0x80000000
 c_pack_order:   dd 0, 4, 1, 5, 2, 6, 3, 7
 c_ones16:       times 16 dw 1
+c_bias:         db 0x80
+                align 32
 c_one8:         times 8 dd 1.0
 c_127i:         times 8 dd 127
 c_exp_lo:       times 8 dd -87.0

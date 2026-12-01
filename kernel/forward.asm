@@ -1,5 +1,5 @@
 ; Tokens through the model: KV cache updated, then the logits for the next
-; one unless nothing will read them. A block of up to PREFILL_MAX tokens goes
+; one unless nothing will read them. A block of up to prefill_max tokens goes
 ; through together, so each weight row is read once for all of them.
 
 ; rdi = token, rsi = nonzero for the logits. Uses and advances pos.
@@ -9,7 +9,7 @@ forward:
     mov esi, 1
     mov rdi, one_id
 
-; rdi = u32 token ids, rsi = count (1 to PREFILL_MAX), rdx = nonzero for the
+; rdi = u32 token ids, rsi = count (1 to prefill_max), rdx = nonzero for the
 ; logits after the last one. Uses and advances pos by the count.
 forward_batch:
     push rbx
@@ -366,7 +366,7 @@ job_attend:
     pop rbx
     ret
 ; rdi = u32 token ids, rsi = count, rdx = nonzero for the logits after the
-; last one. Feeds them PREFILL_MAX at a time.
+; last one. Feeds them prefill_max at a time.
 prefill:
     push rbx
     push r12
@@ -378,9 +378,9 @@ prefill:
     test r12, r12
     jz .done
     mov rsi, r12
-    cmp rsi, PREFILL_MAX
+    cmp rsi, [prefill_max]
     jbe .sized
-    mov esi, PREFILL_MAX
+    mov rsi, [prefill_max]
 .sized:
     xor edx, edx
     cmp rsi, r12

@@ -37,8 +37,11 @@
   one-core-per-socket topology (`-smp 4,sockets=4`).
 - **ISO** (`tests/test_iso.py`): builds a hybrid ISO with the tiny model
   and boots it under SeaBIOS and OVMF; skipped without `grub-mkrescue`.
-- **Speed paths**: VNNI and `novnni` give the same bits; `bench=` prints
-  both rates and refuses a run longer than the context.
+- **Speed paths**: VNNI and `novnni` give the same bits, and so does a
+  guest with AVX-512 hidden (`cpu_extra="-avx512f,..."`), which catches an
+  EVEX instruction slipping into the AVX2 loops; prompts span several
+  prefill blocks; `bench=` prints both rates and refuses a run longer than
+  the context.
 
 ## Coverage
 

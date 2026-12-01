@@ -44,6 +44,21 @@ def test_tiny_tokenizer_matches_hugging_face(tiny_dir, tiny_model):
     check_against(hf, tiny_model.vocab, tiny_model.merge_table, texts)
 
 
+def test_pretokens_before_the_last_survive_more_typing(tiny_dir, tiny_model):
+    hf = Tokenizer.from_file(str(tiny_dir / "tokenizer.json"))
+    v, table = tiny_model.vocab, tiny_model.merge_table
+    opening = bpe.encode(v, table, b"user\n")
+    lines = [t.replace("\r", "").replace("\n", "") for t in SAMPLES + fuzz(400)]
+    for line in lines:
+        data = line.encode()
+        whole = hf.encode("user\n" + line, add_special_tokens=False).ids
+        for cut in range(len(data) + 1):
+            ahead = [*opening]
+            for piece in bpe.pretokenize(data[:cut])[:-1]:
+                ahead += bpe.encode(v, table, piece)
+            assert whole[: len(ahead)] == ahead, (line, cut)
+
+
 @pytest.mark.skipif("TOKEN0_HF_DIR" not in os.environ, reason="set TOKEN0_HF_DIR to a Qwen3 dir")
 def test_qwen3_tokenizer_matches_hugging_face():
     import json

@@ -87,6 +87,10 @@ v_cache:        resq 1
 line_buf:       resq 1
 ids_buf:        resq 1
 max_new:        resq 1
+pf_base:        resq 1
+pf_ahead:       resq 1
+pf_prefix_n:    resq 1
+pf_prefix:      resd 8
 think_mode:     resb 1
 last_cr:        resb 1
 serial_present: resb 1

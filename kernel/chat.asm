@@ -2,6 +2,7 @@
 
 LINE_MAX        equ 4096
 USER_PREFIX     equ 5
+PREFILL_SLACK   equ 16
 
 chat_init:
     mov rdi, LINE_MAX + 64
@@ -10,6 +11,14 @@ chat_init:
     mov rdi, (LINE_MAX + 64) * 4
     call alloc
     mov [ids_buf], rax
+    mov rax, [sp_im_start]
+    mov [pf_prefix], eax
+    mov rdi, pf_prefix + 4
+    mov rsi, str_user
+    mov edx, USER_PREFIX
+    call encode
+    inc rax
+    mov [pf_prefix_n], rax
     mov rsi, str_opt_think
     call cmdline_flag
     setc byte [think_mode]
@@ -41,8 +50,32 @@ append_text:
     add r12, 4
 %endmacro
 
+; read_line's idle function while a chat line is typed: feeds the next turn's
+; opening tokens (<|im_start|>user\n) into the cache ahead of the message, as
+; one prefill.
+chat_idle:
+    mov rax, [pos]
+    sub rax, [pf_base]
+    mov rsi, [pf_prefix_n]
+    sub rsi, rax
+    jbe .nothing
+    mov rdx, [pos]
+    add rdx, rsi
+    add rdx, PREFILL_SLACK
+    cmp rdx, [ctx]
+    ja .nothing
+    lea rdi, [pf_prefix + rax * 4]
+    xor edx, edx
+    call prefill
+    clc
+    ret
+.nothing:
+    stc
+    ret
+
 ; rdx = message length; the message sits at line_buf + USER_PREFIX.
-; Runs one turn: prompt, generation, closing the turn in the cache.
+; Runs one turn: prompt, generation, closing the turn in the cache. The turn
+; starts at pf_base; whatever was fed since then is a prefix of its prompt.
 chat_turn:
     push rbx
     push rbp
@@ -99,11 +132,13 @@ chat_turn:
     call put_newline
 .no_print:
 
-    mov rax, [pos]
+    mov rax, [pf_base]
     add rax, rbp
     add rax, 3
     cmp rax, [ctx]
     jbe .feed
+    mov rax, [pf_base]
+    mov [pos], rax
     mov rsi, str_context_full
     call puts
     jmp .out
@@ -112,8 +147,12 @@ chat_turn:
     shl rdx, 32
     or rax, rdx
     mov [t_start], rax
-    mov rdi, rbx
+    mov rax, [pos]
+    sub rax, [pf_base]
+    mov [pf_ahead], rax
+    lea rdi, [rbx + rax * 4]
     mov rsi, rbp
+    sub rsi, rax
     mov edx, 1
     call prefill
 
@@ -167,11 +206,19 @@ chat_turn:
     mov rsi, str_tokens_stat
     call puts
     mov rdi, rbp
+    sub rdi, [pf_ahead]
     mov rsi, [t_prefilled]
     sub rsi, [t_start]
     call put_rate
     mov rsi, str_prefill_stat
     call puts
+    mov rdi, [pf_ahead]
+    test rdi, rdi
+    jz .no_ahead
+    call put_dec
+    mov rsi, str_ahead_stat
+    call puts
+.no_ahead:
     mov rdi, r13
     mov rsi, [t_decoded]
     sub rsi, [t_prefilled]
@@ -199,6 +246,8 @@ chat_prompt:
     mov rsi, rax
     mov rdi, [line_buf]
     add rdi, USER_PREFIX
+    mov rdx, [pos]
+    mov [pf_base], rdx
     xor edx, edx
 .copy:
     mov al, [rsi + rdx]
@@ -241,12 +290,15 @@ chat_loop:
     push rbx
     mov rsi, str_chat_hello
     call puts
+    mov rax, [pos]
+    mov [pf_base], rax
 .prompt:
     mov rsi, str_prompt
     call puts
     mov rdi, [line_buf]
     add rdi, USER_PREFIX
     mov esi, LINE_MAX
+    mov rdx, chat_idle
     call read_line
     mov rbx, rax
     test rbx, rbx
@@ -258,6 +310,7 @@ chat_loop:
     call line_is
     jne .not_clear
     mov qword [pos], 0
+    mov qword [pf_base], 0
     mov rsi, str_cleared
     call puts
     jmp .prompt
@@ -292,6 +345,8 @@ chat_loop:
 .say:
     mov rdx, rbx
     call chat_turn
+    mov rax, [pos]
+    mov [pf_base], rax
     jmp .prompt
 
 str_opt_think:        db "think", 0
@@ -300,10 +355,12 @@ str_opt_prompt:       db "prompt="
 str_opt_prompt_end:   db 0
 str_nl:               db 10, 10
 str_assistant:        db "assistant", 10
+str_user:             db "user", 10
 str_prompt_ids:       db "prompt ids: ", 0
 str_context_full:     db "context full: /clear starts over", 10, 0
 str_tokens_stat:      db " tokens, ", 0
 str_prefill_stat:     db " tok/s prefill, ", 0
+str_ahead_stat:       db " typed ahead, ", 0
 str_decode_stat:      db " tok/s decode, context ", 0
 str_stat_end:         db "]", 10, 0
 str_chat_hello:       db "chat with the model; /help lists the commands", 10, 0

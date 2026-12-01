@@ -152,6 +152,65 @@ def test_uefi_framebuffer_shows_the_console(chat_iso, tmp_path):
     assert read_row(ppm, 1, scale) == f"screen: {width}x{height} framebuffer"
 
 
+def wrapped(serial: bytes, cols: int) -> list[str]:
+    lines, line = [], ""
+    for ch in serial.replace(b"\r", b"").decode():
+        if ch == "\n":
+            lines.append(line)
+            line = ""
+            continue
+        line += ch
+        if len(line) == cols:
+            lines.append(line)
+            line = ""
+    return [*lines, line]
+
+
+def test_uefi_framebuffer_scrolls(chat_iso, tmp_path):
+    console, monitor, shot = (
+        tmp_path / "serial.sock",
+        tmp_path / "monitor.sock",
+        tmp_path / "screen.ppm",
+    )
+    cmd = [
+        "qemu-system-x86_64", *qemu_accel(), "-m", "512M", "-display", "none",
+        "-serial", f"unix:{console},server=on,wait=on",
+        "-monitor", f"unix:{monitor},server,nowait", "-no-reboot",
+        *ovmf(tmp_path), "-cdrom", str(chat_iso),
+    ]  # fmt: skip
+    qemu = subprocess.Popen(cmd)
+    out = b""
+    try:
+        with socket.socket(socket.AF_UNIX) as serial:
+            deadline = time.monotonic() + 30
+            while serial.connect_ex(str(console)):
+                assert time.monotonic() < deadline and qemu.poll() is None
+                time.sleep(0.1)
+            serial.settimeout(120)
+            for turn in range(12):
+                while out.count(b"\n> ") <= turn:
+                    chunk = serial.recv(4096)
+                    assert chunk, out[-2000:]
+                    out += chunk
+                serial.sendall(b"/help\r")
+            while out.count(b"\n> ") <= 12:
+                chunk = serial.recv(4096)
+                assert chunk, out[-2000:]
+                out += chunk
+            screendump_and_quit(qemu, monitor, shot)
+    finally:
+        qemu.kill()
+    width, height = map(int, re.search(rb"screen: (\d+)x(\d+)", out).groups())
+    scale = max(1, min(width // 1280, height // 720))
+    cols, rows = width // (8 * scale), height // (16 * scale)
+    text = wrapped(out[out.rindex(b"token0 ") :], cols)
+    assert len(text) > rows
+    ppm = shot.read_bytes()
+    screen = [read_row(ppm, row, scale) for row in range(rows)]
+    assert screen[:-1] == [line.rstrip() for line in text[-rows:-1]]
+    assert screen[-1].startswith("> ")
+
+
 def test_iso_script_refuses_bad_arguments(tmp_path):
     script = ROOT / "scripts" / "iso.sh"
     missing = subprocess.run([script], capture_output=True, text=True, check=False)

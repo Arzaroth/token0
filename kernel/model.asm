@@ -124,26 +124,32 @@ model_init:
 
     mov rdi, [dim]
     shl rdi, 2
+    imul rdi, PREFILL_MAX
     call alloc
     mov [x_buf], rax
     mov rdi, [dim]
     shl rdi, 2
+    imul rdi, PREFILL_MAX
     call alloc
     mov [xb_buf], rax
     mov rdi, [qkv_rows]
     shl rdi, 2
+    imul rdi, PREFILL_MAX
     call alloc
     mov [qkv_buf], rax
     mov rdi, [q_dim]
     shl rdi, 2
+    imul rdi, PREFILL_MAX
     call alloc
     mov [att_buf], rax
     mov rdi, [hidden]
     shl rdi, 3
+    imul rdi, PREFILL_MAX
     call alloc
     mov [gu_buf], rax
     mov rdi, [hidden]
     shl rdi, 2
+    imul rdi, PREFILL_MAX
     call alloc
     mov [h_buf], rax
     mov rdi, [vocab]
@@ -162,10 +168,12 @@ model_init:
 .c2:
     mov r12, rax
     mov rdi, rax
+    imul rdi, PREFILL_MAX
     call alloc
     mov [act_q], rax
     mov rdi, r12
     shr rdi, 3
+    imul rdi, PREFILL_MAX
     call alloc
     mov [act_d], rax
     mov rdi, [ctx]

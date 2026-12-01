@@ -67,6 +67,9 @@ ctx:            resq 1
 kv_layer_bytes: resq 1
 pos:            resq 1
 want_logits:    resq 1
+batch_n:        resq 1
+one_id:         resd 1
+                alignb 8
 
 x_buf:          resq 1
 xb_buf:         resq 1
@@ -123,4 +126,5 @@ t_prefilled:    resq 1
 t_decoded:      resq 1
 x2apic:         resb 1
 matvec_impl:    resq 1
+matmat_impl:    resq 1
 simd_name:      resq 1

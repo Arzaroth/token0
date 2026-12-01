@@ -75,8 +75,9 @@ keymap_shift:
 ; rdi = buffer, rsi = capacity, rdx = idle function or 0. Reads one line from
 ; COM1 or the keyboard, echoing it. CR, LF and CRLF all end a line. While no
 ; key has come for KEY_QUIET_HZ-th of a second it calls idle(buffer, length so
-; far), which returns CF clear when it did some work: COM1 keeps a single byte
-; without its FIFO, so a forward pass must not start while bytes stream in.
+; far), which returns CF clear when it did some work: COM1 holds 16 bytes at
+; most (one with its FIFO off), so a forward pass must not start while bytes
+; stream in.
 ; It warms the model when idle has nothing to do.
 ; line_low keeps the shortest the line has been since idle last reset it.
 ; Returns rax = length.

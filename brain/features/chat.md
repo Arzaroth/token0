@@ -16,8 +16,9 @@ The capital of France is **Paris**.
   are dropped. Lines hold up to 4096 bytes. Once no byte has come for
   20 ms it calls an idle function; until then, and when that has nothing to
   do, it warms the model ([performance](../architecture/performance.md)).
-  The pause matters on a real UART: COM1 runs without its FIFO and keeps a
-  single byte, so a forward pass started mid-paste would lose input.
+  The pause matters on a real UART: COM1 holds 16 bytes (1.4 ms at 115200
+  baud), one when its FIFO stayed off, so a forward pass started mid-paste
+  would lose input.
 - **Typing ahead**: the chat's idle function feeds the next turn's prompt
   into the cache while the line is still being typed, at most one prefill
   block (`prefill_max` tokens) per call so a key never waits longer than one

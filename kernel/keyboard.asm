@@ -68,6 +68,7 @@ keymap_shift:
 ; COM1 or the keyboard, echoing it. CR, LF and CRLF all end a line. While no
 ; key is waiting it calls idle(buffer, length so far), which returns CF clear
 ; when it did some work, and warms the model once idle has nothing to do.
+; line_low keeps the shortest the line has been since idle last reset it.
 ; Returns rax = length.
 read_line:
     push rbx
@@ -78,6 +79,7 @@ read_line:
     mov r13, rsi
     mov r14, rdx
     xor ebx, ebx
+    mov [line_low], rbx
     call warm_begin
 .poll:
     call serial_poll
@@ -148,6 +150,10 @@ read_line:
     cmp al, 0x80
     je .drop
 .erased:
+    cmp rbx, [line_low]
+    jae .echo_erase
+    mov [line_low], rbx
+.echo_erase:
     mov al, 8
     call serial_putc
     mov al, ' '

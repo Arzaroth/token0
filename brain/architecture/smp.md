@@ -32,7 +32,11 @@ worker.
    Hygon 0x18+; 10 ms and 200 us on anything older (`sipi_delays`).
 4. It polls the clock and the online count until every expected core has
    checked in, at most 100 ms. With only CPUID's count, or none, the wait
-   also ends once the count has not moved for 10 ms. Either way it lasts at
+   also ends once the count has not moved for 10 ms; with CPUID's count
+   those 10 ms start only once the first AP has checked in, since a vCPU
+   on a busy host can take longer than that to run at all (with the INIT
+   delay gone, the window used to start right after STARTUP and some UEFI
+   boots came up on one core). Either way it lasts at
    least 2 ms, the TSC calibration window (see Timing). `cpus` = APs
    online + 1; `n_workers` = `cpus`, capped by `threads=`. The clock polls
    give up after 2^24, for boards with the 8254 gated off.

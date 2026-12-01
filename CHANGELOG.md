@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Under UEFI (no MADT in reach) the kernel sometimes came up on fewer cores
+  than the machine has, one boot in five or so on a busy KVM host: it
+  stopped waiting for the other cores 10 ms after starting them even when
+  none had checked in yet. It now waits for the first one (100 ms at most)
+  before deciding the count has settled.
+
 ## [0.8.0] - 2026-12-01
 
 ### Changed

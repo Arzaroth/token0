@@ -26,6 +26,11 @@ Feature backlog with design notes lives in [ROADMAP.md](ROADMAP.md).
 
 ## Development
 
+- **Flaky keyboard test**: `test_keyboard_works_without_a_serial_port`
+  fails about one run in five on a heavily loaded host (load 25-40): the
+  `/halt` typed as PS/2 keys every 0.5 s never lands within its 60 s.
+  Find whether keys are dropped (QEMU's PS/2 queue) or the chat eats them.
+
 - **Kernel coverage**: the 98% floor measures the host tools only. Measure
   the kernel too, by running the boot tests under TCG with a QEMU plugin that
   logs executed addresses and mapping them to lines through a NASM listing.

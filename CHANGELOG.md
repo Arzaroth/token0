@@ -22,7 +22,6 @@ All notable changes to this project are documented here. The format follows
   against up to 16 prompt tokens (8 without AVX-512 VNNI), with the same
   bits as token by token. Chat prompts, `prompt=`, `tokens=` and `bench=`
   prefill about 1.5x faster on one thread and 3x on four with Qwen3-0.6B.
-
 - The chat works while you type: waiting for a key, the kernel reads the
   whole model once so the hypervisor maps it, then feeds the next turn's
   `<|im_start|>user` and every finished word of the line into the cache.

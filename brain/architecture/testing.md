@@ -30,7 +30,11 @@
   reply against the reference running the same conversation (template,
   greedy generation, turn closing), the kernel's prompt ids against the host
   tokenizer, the commands, line editing, CRLF, the context limits and the
-  timing lines.
+  timing lines. `boot_typed` (`tests/conftest.py`) waits for the first
+  prompt and writes the input in pieces with pauses, so the kernel types
+  ahead between them: the ids fed ahead must start the prompt ids, and the
+  replies match the reference, with backspaces past fed words, a line that
+  turns into a command, and 1 or 4 cores.
 - **Cores** (`tests/test_smp.py`): the same bits with `-smp` 2, 3 and 8,
   `threads=` capping, and APs that went to sleep waking for the next turn
   (lines written half a second apart), in xAPIC and x2APIC mode, and a

@@ -64,6 +64,10 @@ for in full rather than trusting a quiet spell.
   writes the APIC EOI. The check after counting closes the race with a
   dispatch that read `sleepers` too early. So a chat waiting for input does
   not keep every host core busy.
+- While `warm_on` is set (the BSP waits for a key in `read_line`), an idle
+  worker claims 64 KiB of the model at a time from `warm_next` and reads one
+  byte of each 4 KiB page, checking `job_gen` between chunks, so a dispatch
+  waits at most one chunk. `warm_begin` wakes sleepers for it.
 - `share(worker, n, total)` gives `[total * w / n, total * (w + 1) / n)`.
 
 ## What is split

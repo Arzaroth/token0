@@ -90,6 +90,18 @@ the time and spinning keeps every host core at 100% under KVM. Workers halt
 after a few milliseconds idle and are woken by an IPI that the BSP sends only
 when someone sleeps, so generation pays nothing for it.
 
+## Prefill while the user types (2026-12-01)
+
+Time to first token is what a chat user feels, and the kernel spends most of
+its life waiting for keys. So the wait does the work: it warms the model's
+pages, feeds the template's opening, and feeds every pretoken of the line
+that typing more cannot change. Only the last pretoken and the closing
+template are left for Enter. It needs no new arithmetic: each fed token is
+the same `forward` at the same position, so the cache holds the same bits
+as feeding the whole prompt at Enter, and a backspace is a roll back of
+`pos`. Warming is reads only and stays off while anything is dispatched, so
+`prompt=`, `tokens=` and `bench=` never see it.
+
 ## Memory bandwidth is the ceiling (2026-11-29)
 
 Decode streams all 616 MiB of weights per token. On the development machine

@@ -102,10 +102,13 @@ alone.
 
 ## First prompt after boot
 
-The first prompt after boot prefills slower (as low as 41 tok/s on one
-thread): under KVM the first touch of each model page is slow, and the
-kernel does not touch the model while booting, so it is ready in about
-215 ms.
+Under KVM the first touch of each guest page is slow, and the kernel does
+not touch the model while booting, so it is ready in about 10 ms of kernel
+time. How slow depends on the host: when guest RAM sits on transparent
+huge pages the model is about 300 faults and costs little; when the host
+falls back to 4 KiB pages (fragmented memory) it is 157k faults and the
+first prompt prefills as low as 25-41 tok/s. `bench=` hides this with its
+untimed pass; `prompt=` and `tokens=` still pay it.
 
 ## Boot time
 
@@ -134,6 +137,38 @@ the cursor), roughly 50-150 us a character on a busy host, so the five boot
 lines cost 6-10 ms. Skipping the cursor update alone saved about a third of
 it in a test build.
 
+## While the user types
+
+The chat does its work while waiting for keys (`read_line`'s idle function,
+[chat](../features/chat.md)):
+
+1. **Warming**: the workers and the BSP read one byte of every 4 KiB page
+   of the model, 64 KiB per claim ([smp](smp.md)). It took 230 ms on 4
+   cores and 340 ms on one on a busy host, so it is done before a line is
+   typed.
+2. **Opening tokens**: `<|im_start|>user\n` (3 tokens on Qwen3) is fed.
+3. **Finished words**: each pretoken that is not the last of the line is
+   fed as soon as the next byte is typed.
+
+Time from Enter to the first reply byte, host-side, Qwen3-0.6B, `-smp 4`,
+`Write a haiku about the sea.` typed at 8 characters a second after 1.5 s,
+guest RAM on 4 KiB pages (`memory-backend-file` on `/dev/shm`) to force the
+slow case, best of three (2026-12-01, load average below 3 while sibling
+benchmarks ran):
+
+| Kernel | first turn | second turn | fed ahead |
+|---|---|---|---|
+| no typing ahead (0.7.0) | 189 ms | 143 ms | 0 |
+| + warming | 143 ms | 144 ms | 0 |
+| + opening tokens | 120 ms | 125 ms | 3 of 22 |
+| + finished words | 72 ms | 73 ms | 10 of 22 |
+
+Pasting the line at once 0.3 s after the prompt gives no word time to
+finish: 192, 143, 122 and 122 ms. With guest RAM on huge pages the first
+turn of 0.7.0 is already warm (152 ms against 142 ms). What is left at
+Enter for the haiku line is the last pretoken (`.`) and the closing
+template, 12 tokens fed token by token then.
+
 ## Qwen3-1.7B
 
 1.8 GB per token (`-m 4G`), same 25-token prompt, best of three
@@ -152,5 +187,5 @@ Memory-bound from two threads (about 58 GB/s).
 
 - `kernel/math.asm` (`attend`, the matmul loops), `kernel/forward.asm` (KV
   store, `job_attend`, `prefill`), `kernel/main.asm` (`run_bench`,
-  `simd_select`),
-  `kernel/boot.asm` (`cpu_enable_simd`)
+  `simd_select`), `kernel/boot.asm` (`cpu_enable_simd`), `kernel/smp.asm`
+  (`warm_step`), `kernel/chat.asm` (`chat_idle`)

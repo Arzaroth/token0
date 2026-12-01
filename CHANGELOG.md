@@ -23,6 +23,14 @@ All notable changes to this project are documented here. The format follows
   bits as token by token. Chat prompts, `prompt=`, `tokens=` and `bench=`
   prefill about 1.5x faster on one thread and 3x on four with Qwen3-0.6B.
 
+- The chat works while you type: waiting for a key, the kernel reads the
+  whole model once so the hypervisor maps it, then feeds the next turn's
+  `<|im_start|>user` and every finished word of the line into the cache.
+  Enter only has the last word and the closing template left to feed, and
+  a backspace past a fed word rolls it back. Replies are unchanged, token
+  for token. The status line counts the tokens fed after Enter and says how
+  many were typed ahead; `print_tokens` also prints their ids.
+
 ### Fixed
 
 - Serial output no longer stalls the boot core for a whole byte time

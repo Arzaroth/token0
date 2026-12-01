@@ -19,6 +19,10 @@
 - **Prefill / decode**: feeding the prompt's tokens (in blocks of up to 16,
   see [inference](architecture/inference.md)), then generating one token at
   a time.
+- **Typing ahead**: feeding the next turn's prompt into the cache while its
+  line is still being typed, as far as it is final.
+- **Warming**: reading every page of the model once while waiting for
+  input, so the hypervisor maps it before inference needs it.
 - **Gate**: `mise run check`; must be green before a merge or release.
 
 ## Sources

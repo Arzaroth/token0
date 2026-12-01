@@ -26,7 +26,7 @@ ready: 215 ms after power-on, 10 ms in the kernel
 chat with the model; /help lists the commands
 > What is the capital of France?
 The capital of France is **Paris**.
-[9 tokens, 93.3 tok/s prefill, 104.3 tok/s decode, context 24/2048]
+[9 tokens, 144.3 tok/s prefill, 9 typed ahead, 105.0 tok/s decode, context 30/2048]
 >
 ```
 

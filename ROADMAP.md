@@ -87,6 +87,9 @@ in NASM.
 - [x] Batched (matrix-matrix) prefill: blocks of 16 prompt tokens (8 on
       AVX2), same bits as token by token; prefill 1.5x faster on one
       thread, 3x on four.
+- [x] Work while the user types: the model warmed, the template's opening
+      and finished words fed ahead, so Enter feeds only the last word and
+      the closing template (time to first token 189 -> 72 ms).
 
 ## M6 - Boot media
 

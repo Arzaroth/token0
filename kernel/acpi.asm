@@ -62,12 +62,18 @@ madt_cpus:
     pop rbx
     ret
 
-; rdi = MADT. Returns rax = enabled local APIC and x2APIC entries.
+; rdi = MADT. Returns rax = enabled processors, counted as Linux's
+; acpi_parse_x2apic() does: invalid IDs are skipped, and so are x2APIC
+; entries below ID 0xFF when the table also has local APIC entries, since
+; some firmware lists those processors twice.
 madt_count:
     mov edx, [rdi + 4]
     add rdx, rdi
     lea rsi, [rdi + MADT_ENTRIES]
     xor eax, eax
+    xor r8d, r8d
+    xor r9d, r9d
+    xor r10d, r10d
 .entry:
     lea rcx, [rsi + 2]
     cmp rcx, rdx
@@ -82,6 +88,9 @@ madt_count:
     jne .x2apic
     cmp byte [rsi + 1], 8
     jb .next
+    cmp byte [rsi + 3], 0xFF
+    je .next
+    mov r10d, 1
     test byte [rsi + 4], 1
     jz .next
     inc eax
@@ -91,13 +100,25 @@ madt_count:
     jne .next
     cmp byte [rsi + 1], 16
     jb .next
+    cmp dword [rsi + 4], 0xFFFFFFFF
+    je .next
     test byte [rsi + 8], 1
     jz .next
-    inc eax
+    cmp dword [rsi + 4], 0xFF
+    jb .low
+    inc r8d
+    jmp .next
+.low:
+    inc r9d
 .next:
     mov rsi, rcx
     jmp .entry
 .done:
+    add eax, r8d
+    test r10d, r10d
+    jnz .counted
+    add eax, r9d
+.counted:
     ret
 
 ; rdi = table. Sets CF unless it lies in mapped memory, has a sane length

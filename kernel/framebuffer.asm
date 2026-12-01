@@ -3,6 +3,7 @@
 
 FB_MAX_COLS     equ 320
 FB_MAX_ROWS     equ 160
+FB_MAX_SCALE    equ 8
 FB_GREY         equ 0xAA
 
 MBI_FLAG_FB     equ 1 << 12
@@ -67,7 +68,15 @@ console_init:
     cmova eax, r9d
     cmp eax, 1
     adc eax, 0
+    mov r9d, FB_MAX_SCALE
+    cmp eax, r9d
+    cmova eax, r9d
     mov [fb_scale], rax
+    lea r8d, [rax - 1]
+    imul r8d, eax
+    shl r8d, 4
+    add r8, fb_masks
+    mov [fb_mask], r8
     mov r8d, eax
     shl r8d, 3
     mov eax, [fb_width]
@@ -182,61 +191,73 @@ fb_cell_addr:
     pop rax
     ret
 
-; rcx = cell index. Draws fb_text[rcx], each font pixel a scale x scale square.
+; rcx = cell index. Draws fb_text[rcx].
 fb_draw_cell:
+    push rdx
+    mov edx, 1
+    call fb_draw_cells
+    pop rdx
+    ret
+
+; rcx = first cell, rdx = cell count, all on one text row. Draws them scanline by
+; scanline, each font pixel a scale x scale square, eight pixels to a ymm store.
+fb_draw_cells:
     push rax
     push rbx
-    push rcx
-    push rdx
     push rdi
     push rsi
     push r8
     push r9
     push r10
     push r11
+    sub rsp, 96
+    vmovdqu [rsp], ymm0
+    vmovdqu [rsp + 32], ymm1
+    vmovdqu [rsp + 64], ymm2
     call fb_cell_addr
-    movzx eax, byte [fb_text + rcx]
-    sub eax, FONT_FIRST
-    shl eax, 4
-    lea rsi, [font + rax]
-    mov r8, [fb_scale]
-    mov ebx, [fb_fg]
-    mov r9d, 16
+    lea r9, [fb_text + rcx]
+    vpbroadcastd ymm2, [fb_fg]
+    xor esi, esi
 .row:
-    mov r10, r8
+    mov r11, [fb_scale]
 .line:
-    movzx eax, byte [rsi]
-    shl eax, 24
     push rdi
-    mov edx, 8
-.bit:
-    xor ecx, ecx
-    test eax, eax
-    cmovs ecx, ebx
-    mov r11, r8
-.pixel:
-    mov [rdi], ecx
-    add rdi, 4
-    dec r11
-    jnz .pixel
-    shl eax, 1
-    dec edx
-    jnz .bit
+    xor ebx, ebx
+.cell:
+    movzx eax, byte [r9 + rbx]
+    shl eax, 4
+    vpbroadcastb ymm0, [font - FONT_FIRST * 16 + rax + rsi]
+    mov r8, [fb_mask]
+    mov r10, [fb_scale]
+.chunk:
+    vpand ymm1, ymm0, [r8]
+    vpcmpeqd ymm1, ymm1, [r8]
+    vpand ymm1, ymm1, ymm2
+    vmovdqu [rdi], ymm1
+    add r8, 32
+    add rdi, 32
+    dec r10
+    jnz .chunk
+    inc rbx
+    cmp rbx, rdx
+    jb .cell
     pop rdi
     add rdi, [fb_pitch]
-    dec r10
+    dec r11
     jnz .line
-    inc rsi
-    dec r9d
-    jnz .row
+    inc esi
+    cmp esi, 16
+    jb .row
+    vmovdqu ymm0, [rsp]
+    vmovdqu ymm1, [rsp + 32]
+    vmovdqu ymm2, [rsp + 64]
+    add rsp, 96
     pop r11
     pop r10
     pop r9
     pop r8
     pop rsi
     pop rdi
-    pop rdx
-    pop rcx
     pop rbx
     pop rax
     ret
@@ -352,3 +373,16 @@ fb_putc:
 
 str_screen:     db "screen: ", 0
 str_screen_end: db " framebuffer", 10, 0
+
+; Per scale s, 8s dwords: the font bit that lights each pixel of a glyph row.
+align 32
+fb_masks:
+%assign s 1
+%rep FB_MAX_SCALE
+%assign p 0
+%rep 8 * s
+    dd 0x80 >> (p / s)
+%assign p p + 1
+%endrep
+%assign s s + 1
+%endrep

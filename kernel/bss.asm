@@ -19,6 +19,7 @@ fb_size:    resq 1
 fb_width:   resq 1
 fb_height:  resq 1
 fb_scale:   resq 1
+fb_mask:    resq 1
 fb_cols:    resq 1
 fb_rows:    resq 1
 fb_cells:   resq 1

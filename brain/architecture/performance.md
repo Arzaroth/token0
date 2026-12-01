@@ -66,22 +66,21 @@ figure.
 
 ## Batched prefill
 
-Prefill rate before and after it, best of three, the two kernels
-interleaved run by run (2026-12-01). The host was busy throughout (load
-average 8.3 to 9.5 on its 8 CPUs, other benchmarks running), so the
-absolute rates are low: the old kernel's 25-token rate on one thread is 62
-here against 92 on a quiet host. The ratios are the result.
+Prefill rate before and after it, on top of the f16 KV cache, best of
+three, the two kernels interleaved run by run (2026-12-01, host load 2.4 to
+6.5 from other benchmarks):
 
-| Threads | 25 tokens, before | after | 256 tokens, before | after |
+| Threads | 25 tokens, before | after | 1900 tokens, before | after |
 |---|---|---|---|---|
-| 1 | 62.0 tok/s | 136.2 tok/s | 58.9 tok/s | 123.4 tok/s |
-| 2 | 84.5 | 261.5 | 72.1 | 250.2 |
-| 4 | 66.7 | 368.5 | 99.4 | 459.8 |
+| 1 | 92.4 tok/s | 136.4 tok/s | 57.9 tok/s | 79.1 tok/s |
+| 4 | 142.3 | 433.0 | 102.1 | 296.4 |
 
-Two to five times faster, more with more threads: token by token, prefill
-was memory-bound like decode; in blocks it is compute-bound and scales with
-the cores. One thread at 64 tokens reached about 150 tok/s with less load
-(llama.cpp pp64: 155.6).
+Token by token, prefill was memory-bound like decode and gained little from
+more cores; in blocks it is compute-bound and scales with them: about 1.5x
+on one thread and 3x on four. Decode does not change. At 1900 tokens one
+thread gains less (1.4x) because attention is still done token by token,
+each token reading the whole cache, and its share grows with the context.
+llama.cpp pp64 on the same machine: 155.6 (1 thread), 597.0 (4 threads).
 
 ## Long context
 

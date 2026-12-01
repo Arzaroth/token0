@@ -225,7 +225,11 @@ PREFILL_AVX2    equ 8
     shr r12, 7
 %assign t 0
 %rep %3
+%if t < 8
+    vpxor ACC(t), ACC(t), ACC(t)
+%else
     vpxord ACC(t), ACC(t), ACC(t)
+%endif
 %assign t t + 1
 %endrep
 .group:

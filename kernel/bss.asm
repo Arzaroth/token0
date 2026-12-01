@@ -85,6 +85,7 @@ ids_buf:        resq 1
 max_new:        resq 1
 think_mode:     resb 1
 last_cr:        resb 1
+serial_present: resb 1
 ps2_shift:      resb 1
 ps2_e0:         resb 1
 

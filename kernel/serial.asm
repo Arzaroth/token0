@@ -4,6 +4,13 @@
 COM1 equ 0x3F8
 
 serial_init:
+    mov dx, COM1 + 7
+    mov al, 0x5A
+    out dx, al
+    in al, dx
+    cmp al, 0x5A
+    sete [serial_present]
+    jne .done
     mov dx, COM1 + 1
     xor al, al
     out dx, al
@@ -25,10 +32,13 @@ serial_init:
     mov dx, COM1 + 4
     mov al, 0x03
     out dx, al
+.done:
     ret
 
 ; al = byte. Preserves every register but flags.
 serial_putc:
+    cmp byte [serial_present], 0
+    je .done
     push rdx
     push rax
     mov dx, COM1 + 5
@@ -40,10 +50,13 @@ serial_putc:
     mov dx, COM1
     out dx, al
     pop rdx
+.done:
     ret
 
 ; Returns eax = byte, or -1 when nothing is waiting.
 serial_poll:
+    cmp byte [serial_present], 0
+    je .none
     mov dx, COM1 + 5
     in al, dx
     test al, 1

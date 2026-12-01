@@ -64,14 +64,19 @@ keymap_shift:
     db 0, 27, "!@#$%^&*()_+", 8, 9, "QWERTYUIOP{}", 10, 0
     db 'ASDFGHJKL:"~', 0, "|ZXCVBNM<>?", 0, "*", 0, " "
 
-; rdi = buffer, rsi = capacity. Reads one line from COM1 or the keyboard,
-; echoing it. CR, LF and CRLF all end a line. Returns rax = length.
+; rdi = buffer, rsi = capacity, rdx = idle function or 0. Reads one line from
+; COM1 or the keyboard, echoing it. CR, LF and CRLF all end a line. While no
+; key is waiting it calls idle(buffer, length so far), which returns CF clear
+; when it did some work, and warms the model once idle has nothing to do.
+; Returns rax = length.
 read_line:
     push rbx
     push r12
     push r13
+    push r14
     mov r12, rdi
     mov r13, rsi
+    mov r14, rdx
     xor ebx, ebx
     call warm_begin
 .poll:
@@ -81,6 +86,15 @@ read_line:
     call ps2_poll
     cmp eax, -1
     jne .got
+    test r14, r14
+    jz .warm
+    mov byte [warm_on], 0
+    mov rdi, r12
+    mov rsi, rbx
+    call r14
+    mov byte [warm_on], 1
+    jnc .poll
+.warm:
     call warm_step
     jnc .poll
     pause
@@ -101,6 +115,7 @@ read_line:
     mov byte [warm_on], 0
     call put_newline
     mov rax, rbx
+    pop r14
     pop r13
     pop r12
     pop rbx

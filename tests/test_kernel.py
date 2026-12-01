@@ -212,3 +212,15 @@ def test_vnni_and_avx2_give_the_same_bits(kernel, tiny_model_path):
     assert b", AVX2" in runs[1].stdout
     gens = [re.findall(rb"gen \d+ [0-9a-f]+", r.stdout) for r in runs]
     assert len(gens[0]) == 6 and gens[0] == gens[1]
+
+
+def test_avx2_only_cpu_prefills_with_the_reference_bits(kernel, tiny_model, tiny_model_path):
+    prompt = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    out = boot(
+        f"tokens={','.join(map(str, prompt))} n=4",
+        initrd=tiny_model_path,
+        cpu_extra="-avx512f,-avx512vl,-avx512vnni",
+    )
+    assert b", AVX2" in out.stdout, out.stdout.decode(errors="replace")
+    got = [(int(t), int(b, 16)) for t, b in GEN.findall(out.stdout)]
+    assert got == reference_tokens(tiny_model, prompt, 4)

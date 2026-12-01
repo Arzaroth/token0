@@ -39,9 +39,17 @@ preserve every register.
   on rows 2-11, x-height 5-11, descenders down to 14; a comment ending in
   `\` would continue onto the next row in NASM, hence `; 0x5C backslash`),
   each font pixel drawn as a square of `min(width / 1280, height / 720)`
-  pixels, at least 1: 1080p gives 240x67 cells, 2560x1600 gives 160x50.
-  The characters live in `fb_text`; scrolling shifts it and redraws every
-  cell, so video memory is never read. The cursor is an underline in the
+  pixels, between 1 and 8: 1080p gives 240x67 cells, 2560x1600 gives
+  160x50. `fb_draw_cells` draws a run of cells on one row a pixel line at a
+  time: a font byte is broadcast into a ymm register and compared against
+  the scale's lane masks (`fb_masks`), giving eight pixels per 32-byte
+  store, and each line goes out as consecutive stores so write-combining
+  flushes whole cache lines (drawing cell by cell scattered half-filled
+  lines and was about 15x slower than a sequential fill). The characters
+  live in `fb_text`, so video memory is never read; scrolling shifts it a
+  cell at a time and redraws, per row, only the span between the first and
+  last cell whose character changed, the new bottom row coming from a spare
+  row of spaces past the last one. The cursor is an underline in the
   cell's last two rows. The framebuffer's 2 MiB pages are switched to PAT
   entry 1 (write-combining) and the TLB flushed. Bytes follow the VGA
   rules; other control bytes show as spaces. `kmain` prints

@@ -31,7 +31,8 @@ header prefers EGA text, so BIOS boots keep VGA text. The font is token0's
 own, drawn as `0b` rows in `kernel/font.asm`: no third-party font, no
 generator, nothing outside the NASM source tree. The
 framebuffer is mapped write-combining through the PAT, since firmware MTRRs
-usually leave it uncached and a full redraw per scrolled line would crawl.
+usually leave it uncached and redrawing the screen on every scrolled line
+would crawl.
 
 ## Host tools in Python, kernel in assembly (2026-11-29)
 

@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The UEFI framebuffer console scrolls about 8x faster (at 1080p a
+  scrolled line drops from about 2.3 ms to 0.25 ms): it redraws only the
+  cells that changed, eight pixels to a store, a pixel line at a time.
+
 ### Fixed
 
 - Serial output no longer stalls the boot core for a whole byte time

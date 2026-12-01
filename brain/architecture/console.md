@@ -4,11 +4,27 @@ Output goes to COM1 and the screen at once through `putc`; helpers
 `puts`, `put_bytes`, `put_hex`, `put_dec`, `put_newline` build on it and
 preserve every register.
 
-- **COM1** (`kernel/serial.asm`): 115200 8N1, FIFO on, polled. Bytes go out
+- **COM1** (`kernel/serial.asm`): 115200 8N1, polled. Bytes go out
   raw, so UTF-8 from the model reaches the terminal intact. `serial_poll`
-  returns a waiting byte or -1. The FIFO stays off: enabling it empties it,
-  and with QEMU's stdio that drops what was piped in before the kernel
-  started.
+  returns a waiting byte or -1.
+  - **FIFO**: `serial_init` turns the 16-byte FIFO on (FCR `0xC1`) and
+    `serial_putc` counts the bytes written since it last saw THRE (LSR
+    bit 5, set once the transmit FIFO is empty). It reads LSR only when 16
+    are in flight, so the BSP waits on the line only during bursts longer
+    than the FIFO. A UART whose IIR does not report a FIFO gets a depth
+    of 1, which is a wait before every byte.
+  - **Input waiting at boot**: toggling the FIFO empties the receiver. On
+    real hardware that drops at most the byte typed during firmware. QEMU
+    holds piped input back while the receiver is full and refills it as
+    soon as a byte is read, so reading the byte out first does not help:
+    the next one lands before the FCR write and is lost. When LSR has a
+    byte waiting at init, the FIFO therefore stays off for that boot,
+    which is how the chat tests run. A FIFO the firmware already enabled
+    (IIR bits 7:6 set, as GRUB leaves it) is kept without a toggle.
+  - **No COM1**: `serial_init` writes and reads back the scratch register
+    (COM1+7). If the value does not come back, `serial_putc` and
+    `serial_poll` do nothing, so an absent port (LSR reading `0xFF`)
+    neither feeds `0xFF` bytes to `read_line` nor costs an `out` per byte.
 - **VGA** (`kernel/console.asm`): 80x25 text at `0xB8000`, light grey on
   black, software scrolling, hardware cursor through ports `0x3D4/0x3D5`.
   UTF-8 continuation bytes are dropped and lead bytes shown as `?`.

@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Serial output no longer stalls the boot core for a whole byte time
+  (about 87 us at 115200 baud) on every character: the UART's 16-byte FIFO
+  is on, and the kernel waits only once 16 bytes are in flight. With input
+  already waiting at boot, as with text piped into QEMU, the FIFO stays off
+  so no byte is lost.
+- The keyboard works on machines without a COM1 port. The kernel used to
+  read the missing port's `0xFF` as typed input and fill the line with it.
+
 ## [0.7.0] - 2026-11-30
 
 ### Added

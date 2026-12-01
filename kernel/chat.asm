@@ -112,16 +112,10 @@ chat_turn:
     shl rdx, 32
     or rax, rdx
     mov [t_start], rax
-    xor r14d, r14d
-.feed_loop:
-    mov edi, [rbx + r14 * 4]
-    inc r14
-    xor esi, esi
-    cmp r14, rbp
-    sete sil
-    call forward
-    cmp r14, rbp
-    jb .feed_loop
+    mov rdi, rbx
+    mov rsi, rbp
+    mov edx, 1
+    call prefill
 
     rdtsc
     shl rdx, 32

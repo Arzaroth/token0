@@ -165,6 +165,196 @@ matvec_rows:
 MATVEC_ROWS matvec_rows_avx2, 0
 MATVEC_ROWS matvec_rows_vnni, 1
 
+PREFILL_MAX     equ 8
+
+; A row against batch_n tokens at once, in the order matvec_rows takes for one:
+; block j of every group of four goes to the j-th accumulator, the four
+; summed pairwise at the end. The accumulators are walked one j at a time so
+; a token needs one register, not four.
+%macro MATMAT_ROWS 3
+%1:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 4 * %3 * 32
+    cmp rcx, r8
+    jae .done
+%if %2 == 0
+    vmovdqa ymm15, [c_ones16]
+%endif
+    mov r13, r9
+    shr r13, 4
+    mov r14, rcx
+    imul r14, r9
+    add rsi, r14
+    mov r14, rcx
+    imul r14, r13
+    add rdx, r14
+    mov r15, rcx
+.row:
+    xor r11d, r11d
+.pass:
+    mov rax, r11
+    shl rax, 5
+    add rax, rsi
+    lea rcx, [rdx + r11 * 2]
+    imul rbx, r11, %3 * 32
+    add rbx, [act_q]
+    imul rbp, r11, %3 * 4
+    add rbp, [act_d]
+    mov r12, r9
+    shr r12, 7
+%assign t 0
+%rep %3
+    vxorps ymm %+ t, ymm %+ t, ymm %+ t
+%assign t t + 1
+%endrep
+.group:
+    prefetcht0 [rax + PREFETCH_AHEAD]
+    prefetcht0 [rax + PREFETCH_AHEAD + 64]
+    vmovdqu ymm14, [rax]
+    vpabsb ymm13, ymm14
+    vpbroadcastw xmm12, [rcx]
+    vcvtph2ps ymm12, xmm12
+%assign t 0
+%rep %3
+    vmovdqu ymm11, [rbx + 32 * t]
+    vpsignb ymm11, ymm11, ymm14
+%if %2
+    vpxor ymm9, ymm9, ymm9
+    vpdpbusd ymm9, ymm13, ymm11
+    vcvtdq2ps ymm11, ymm9
+%else
+    vpmaddubsw ymm11, ymm13, ymm11
+    vpmaddwd ymm11, ymm11, ymm15
+    vcvtdq2ps ymm11, ymm11
+%endif
+    vbroadcastss ymm10, [rbp + 4 * t]
+    vmulps ymm10, ymm12, ymm10
+    vmulps ymm11, ymm11, ymm10
+    vaddps ymm %+ t, ymm %+ t, ymm11
+%assign t t + 1
+%endrep
+    add rax, 128
+    add rcx, 8
+    add rbx, 4 * %3 * 32
+    add rbp, 4 * %3 * 4
+    dec r12
+    jnz .group
+    imul r12, r11, %3 * 32
+%assign t 0
+%rep %3
+    vmovups [rsp + r12 + 32 * t], ymm %+ t
+%assign t t + 1
+%endrep
+    inc r11
+    cmp r11, 4
+    jb .pass
+    lea rax, [rdi + r15 * 4]
+%assign t 0
+%rep %3
+    vmovups ymm0, [rsp + 32 * t]
+    vaddps ymm0, ymm0, [rsp + 32 * (%3 + t)]
+    vmovups ymm2, [rsp + 32 * (2 * %3 + t)]
+    vaddps ymm2, ymm2, [rsp + 32 * (3 * %3 + t)]
+    vaddps ymm0, ymm0, ymm2
+    HSUM8 0, 1
+    vmovss [rax], xmm0
+    add rax, r10
+%assign t t + 1
+%endrep
+    add rsi, r9
+    add rdx, r13
+    inc r15
+    cmp r15, r8
+    jb .row
+.done:
+    add rsp, 4 * %3 * 32
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+%endmacro
+
+; As matvec_rows for batch_n (2 to PREFILL_MAX) tokens, r10 = bytes from one
+; token's output row to the next. act_q and act_d hold the tokens interleaved
+; block by block.
+%assign n 2
+%rep PREFILL_MAX - 1
+MATMAT_ROWS matmat_rows_avx2_ %+ n, 0, n
+MATMAT_ROWS matmat_rows_vnni_ %+ n, 1, n
+%assign n n + 1
+%endrep
+
+matmat_avx2:
+%assign n 2
+%rep PREFILL_MAX - 1
+    dq matmat_rows_avx2_ %+ n
+%assign n n + 1
+%endrep
+matmat_vnni:
+%assign n 2
+%rep PREFILL_MAX - 1
+    dq matmat_rows_vnni_ %+ n
+%assign n n + 1
+%endrep
+
+; As matmul for batch_n tokens: r9 = batch_n input rows of r8 floats, out =
+; batch_n output rows of rcx floats.
+matmul_batch:
+    cmp qword [batch_n], 1
+    je matmul
+    push rbx
+    push r12
+    mov [mm_out], rdi
+    mov [mm_q], rsi
+    mov [mm_d], rdx
+    mov [mm_rows], rcx
+    mov [mm_cols], r8
+    mov rbx, r9
+    xor r12d, r12d
+.token:
+    mov rdi, rbx
+    mov rsi, [mm_cols]
+    mov rdx, r12
+    shl rdx, 5
+    add rdx, [act_q]
+    lea rcx, [r12 * 4]
+    add rcx, [act_d]
+    mov r8, [batch_n]
+    shl r8, 5
+    call quantize_strided
+    mov rax, [mm_cols]
+    lea rbx, [rbx + rax * 4]
+    inc r12
+    cmp r12, [batch_n]
+    jb .token
+    pop r12
+    pop rbx
+    mov rdi, job_matmat
+    jmp dispatch
+
+job_matmat:
+    mov rdx, [mm_rows]
+    call share
+    mov rcx, rax
+    mov r8, rdx
+    mov rdi, [mm_out]
+    mov rsi, [mm_q]
+    mov rdx, [mm_d]
+    mov r9, [mm_cols]
+    mov r10, [mm_rows]
+    shl r10, 2
+    mov rax, [batch_n]
+    mov r11, [matmat_impl]
+    jmp [r11 + rax * 8 - 16]
+
 ; rdi = out, rsi = int8 values, rdx = f16 scales, rcx = rows, r8 = columns,
 ; r9 = input vector. out = W @ x, rows split across the workers.
 matmul:

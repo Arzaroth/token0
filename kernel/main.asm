@@ -121,6 +121,7 @@ cpu_check:
 simd_select:
     push rbx
     mov qword [matvec_impl], matvec_rows_avx2
+    mov qword [matmat_impl], matmat_avx2
     mov qword [simd_name], str_avx2
     mov eax, 7
     xor ecx, ecx
@@ -134,6 +135,7 @@ simd_select:
     call cmdline_flag
     jc .chosen
     mov qword [matvec_impl], matvec_rows_vnni
+    mov qword [matmat_impl], matmat_vnni
     mov qword [simd_name], str_vnni
 .chosen:
     pop rbx
@@ -146,22 +148,34 @@ run_tokens:
     push r12
     push r13
     mov r12, rsi
-.feed:
+    mov rdi, [ctx]
+    shl rdi, 2
+    call alloc
+    mov rbx, rax
+    xor r13d, r13d
+.parse:
     mov rsi, r12
     call parse_u64
     cmp rsi, r12
     je .bad_list
     mov r12, rsi
-    mov rdi, rax
-    xor esi, esi
+    cmp rax, [vocab]
+    jae .bad_id
+    mov rcx, [pos]
+    add rcx, r13
+    cmp rcx, [ctx]
+    jae .full
+    mov [rbx + r13 * 4], eax
+    inc r13
     cmp byte [r12], ','
-    setne sil
-    call forward_checked
-    cmp byte [r12], ','
-    jne .fed
+    jne .parsed
     inc r12
-    jmp .feed
-.fed:
+    jmp .parse
+.parsed:
+    mov rdi, rbx
+    mov rsi, r13
+    mov edx, 1
+    call prefill
     mov r13, DEFAULT_GEN
     mov rsi, str_opt_n
     call cmdline_value
@@ -200,6 +214,12 @@ run_tokens:
     ret
 .bad_list:
     mov rsi, str_bad_tokens
+    jmp panic
+.bad_id:
+    mov rsi, str_bad_token_id
+    jmp panic
+.full:
+    mov rsi, str_tokens_ctx
     jmp panic
 
 ; rdi = token, rsi = logits flag. forward, after checking the id and the room left in the context.
@@ -244,6 +264,20 @@ run_bench:
     mov rsi, str_bench_ctx
     jmp panic
 .fits:
+    lea rdi, [r12 * 4 + 4]
+    call alloc
+    mov r14, rax
+    xor ebx, ebx
+.ids:
+    cmp rbx, r12
+    jae .warm
+    mov rax, rbx
+    xor edx, edx
+    div qword [vocab]
+    mov [r14 + rbx * 4], edx
+    inc rbx
+    jmp .ids
+.warm:
     xor edi, edi
     mov esi, 1
     call forward
@@ -252,21 +286,10 @@ run_bench:
     shl rdx, 32
     or rax, rdx
     mov [t_start], rax
-    xor ebx, ebx
-.prefill:
-    cmp rbx, r12
-    jae .prefilled
-    mov rax, rbx
-    xor edx, edx
-    div qword [vocab]
-    mov rdi, rdx
-    inc rbx
-    xor esi, esi
-    cmp rbx, r12
-    sete sil
-    call forward
-    jmp .prefill
-.prefilled:
+    mov rdi, r14
+    mov rsi, r12
+    mov edx, 1
+    call prefill
     rdtsc
     shl rdx, 32
     or rax, rdx

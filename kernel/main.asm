@@ -122,6 +122,8 @@ simd_select:
     push rbx
     mov qword [matvec_impl], matvec_rows_avx2
     mov qword [matmat_impl], matmat_avx2
+    mov qword [act_bias], 0
+    mov qword [prefill_max], PREFILL_AVX2
     mov qword [simd_name], str_avx2
     mov eax, 7
     xor ecx, ecx
@@ -136,6 +138,8 @@ simd_select:
     jc .chosen
     mov qword [matvec_impl], matvec_rows_vnni
     mov qword [matmat_impl], matmat_vnni
+    mov qword [act_bias], 0x80
+    mov qword [prefill_max], PREFILL_MAX
     mov qword [simd_name], str_vnni
 .chosen:
     pop rbx

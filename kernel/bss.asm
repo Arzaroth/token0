@@ -127,4 +127,6 @@ t_decoded:      resq 1
 x2apic:         resb 1
 matvec_impl:    resq 1
 matmat_impl:    resq 1
+act_bias:       resq 1
+prefill_max:    resq 1
 simd_name:      resq 1

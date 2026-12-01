@@ -94,6 +94,8 @@ pf_queued:      resq 1
 pf_marks:       resq 1
 pf_n_marks:     resq 1
 line_low:       resq 1
+key_tsc:        resq 1
+key_quiet:      resq 1
 think_mode:     resb 1
 last_cr:        resb 1
 serial_present: resb 1

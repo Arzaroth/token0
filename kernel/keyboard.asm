@@ -2,6 +2,14 @@
 
 PS2_DATA        equ 0x60
 PS2_STATUS      equ 0x64
+KEY_QUIET_HZ    equ 50
+
+; Returns rax = the TSC. Clobbers rdx.
+read_tsc:
+    rdtsc
+    shl rdx, 32
+    or rax, rdx
+    ret
 
 ; Returns eax = ASCII byte, or -1 when no key was pressed.
 ps2_poll:
@@ -66,8 +74,10 @@ keymap_shift:
 
 ; rdi = buffer, rsi = capacity, rdx = idle function or 0. Reads one line from
 ; COM1 or the keyboard, echoing it. CR, LF and CRLF all end a line. While no
-; key is waiting it calls idle(buffer, length so far), which returns CF clear
-; when it did some work, and warms the model once idle has nothing to do.
+; key has come for KEY_QUIET_HZ-th of a second it calls idle(buffer, length so
+; far), which returns CF clear when it did some work: COM1 keeps a single byte
+; without its FIFO, so a forward pass must not start while bytes stream in.
+; It warms the model when idle has nothing to do.
 ; line_low keeps the shortest the line has been since idle last reset it.
 ; Returns rax = length.
 read_line:
@@ -80,6 +90,13 @@ read_line:
     mov r14, rdx
     xor ebx, ebx
     mov [line_low], rbx
+    mov rax, [tsc_hz]
+    xor edx, edx
+    mov ecx, KEY_QUIET_HZ
+    div rcx
+    mov [key_quiet], rax
+    call read_tsc
+    mov [key_tsc], rax
     call warm_begin
 .poll:
     call serial_poll
@@ -90,6 +107,10 @@ read_line:
     jne .got
     test r14, r14
     jz .warm
+    call read_tsc
+    sub rax, [key_tsc]
+    cmp rax, [key_quiet]
+    jb .warm
     mov byte [warm_on], 0
     mov rdi, r12
     mov rsi, rbx
@@ -102,6 +123,10 @@ read_line:
     pause
     jmp .poll
 .got:
+    mov ecx, eax
+    call read_tsc
+    mov [key_tsc], rax
+    mov eax, ecx
     cmp al, 10
     jne .not_lf
     cmp byte [last_cr], 0

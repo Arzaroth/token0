@@ -61,7 +61,7 @@ class Reference:
     def __init__(self, model: Model) -> None:
         self.m = model
         c = model.config
-        self.k_cache = np.zeros((c.n_layers, model.max_ctx, c.n_kv_heads, c.head_dim), F32)
+        self.k_cache = np.zeros((c.n_layers, model.max_ctx, c.n_kv_heads, c.head_dim), np.float16)
         self.v_cache = np.zeros_like(self.k_cache)
         self.pos = 0
         self.scale = F32(1) / np.sqrt(F32(c.head_dim))
@@ -90,12 +90,14 @@ class Reference:
             att = np.empty((nh, hd), F32)
             for h in range(nh):
                 kv = h // (nh // nkv)
-                keys = self.k_cache[li, :t, kv]
+                keys = self.k_cache[li, :t, kv].astype(F32)
                 scores = np.array([lane_sum(q[h] * key) for key in keys], F32) * self.scale
                 e = exp(scores - scores.max())
                 inv = F32(1) / np.cumsum(e, dtype=F32)[-1]
                 w = e * inv
-                att[h] = np.cumsum(w[:, None] * self.v_cache[li, :t, kv], axis=0, dtype=F32)[-1]
+                att[h] = np.cumsum(
+                    w[:, None] * self.v_cache[li, :t, kv].astype(F32), axis=0, dtype=F32
+                )[-1]
             x = x + matvec(layer.o, att.reshape(-1))
             gu = matvec(layer.gate_up, rmsnorm(x, layer.ffn_norm, c.eps))
             x = x + matvec(layer.down, silu_mul(gu[: c.hidden], gu[c.hidden :]))

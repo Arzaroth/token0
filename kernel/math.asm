@@ -328,7 +328,7 @@ argmax:
     ret
 
 ; Attention for one query head.
-; rdi = out, rsi = q, rdx = keys at position 0, rcx = values at position 0,
+; rdi = out, rsi = q, rdx = f16 keys at position 0, rcx = f16 values at position 0,
 ; r8 = positions (>= 1), r9 = scores row (positions + 8 floats).
 ; Uses head_dim and attn_scale.
 attend:
@@ -347,8 +347,8 @@ attend:
     vxorps ymm0, ymm0, ymm0
     xor eax, eax
 .dot:
-    vmovups ymm1, [rsi + rax * 4]
-    vmulps ymm1, ymm1, [rdx + rax * 4]
+    vcvtph2ps ymm1, [rdx + rax * 2]
+    vmulps ymm1, ymm1, [rsi + rax * 4]
     vaddps ymm0, ymm0, ymm1
     add rax, 8
     cmp rax, r15
@@ -356,7 +356,7 @@ attend:
     HSUM8 0, 1
     vmulss xmm0, xmm0, [attn_scale]
     vmovss [rbx + r9 * 4], xmm0
-    lea rdx, [rdx + r15 * 4]
+    lea rdx, [rdx + r15 * 2]
     inc r9
     cmp r9, r14
     jb .score
@@ -403,13 +403,14 @@ attend:
     vbroadcastss ymm2, xmm2
     xor eax, eax
 .acc_dim:
-    vmulps ymm3, ymm2, [r13 + rax * 4]
+    vcvtph2ps ymm3, [r13 + rax * 2]
+    vmulps ymm3, ymm2, ymm3
     vaddps ymm3, ymm3, [r12 + rax * 4]
     vmovups [r12 + rax * 4], ymm3
     add rax, 8
     cmp rax, r15
     jb .acc_dim
-    lea r13, [r13 + r15 * 4]
+    lea r13, [r13 + r15 * 2]
     inc r9
     cmp r9, r14
     jb .acc

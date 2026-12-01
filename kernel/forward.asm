@@ -77,35 +77,33 @@ forward:
     mov r13, rax
     mov rax, [pos]
     imul rax, [head_dim]
-    shl rax, 2
-    add r13, rax
+    lea r13, [r13 + rax * 2]
     mov rsi, [q_dim]
     shl rsi, 2
     add rsi, [qkv_buf]
+    mov rdx, [kv_dim]
+    lea rdx, [rsi + rdx * 4]
+    mov r8, [head_dim]
     xor r14d, r14d
 .store_kv:
     mov rax, [ctx]
-    imul rax, [head_dim]
+    imul rax, r8
     imul rax, r14
-    shl rax, 2
-    add rax, r13
+    lea rax, [r13 + rax * 2]
     mov rdi, rax
     add rdi, [k_cache]
-    mov rcx, [head_dim]
-    push rsi
-    rep movsd
-    pop rsi
-    mov rdx, [kv_dim]
-    lea rdx, [rsi + rdx * 4]
-    push rsi
-    mov rsi, rdx
-    mov rdi, rax
-    add rdi, [v_cache]
-    mov rcx, [head_dim]
-    rep movsd
-    pop rsi
-    mov rax, [head_dim]
-    lea rsi, [rsi + rax * 4]
+    add rax, [v_cache]
+    xor ecx, ecx
+.store_kv_dim:
+    vmovups ymm0, [rsi + rcx * 4]
+    vcvtps2ph [rdi + rcx * 2], ymm0, 0
+    vmovups ymm0, [rdx + rcx * 4]
+    vcvtps2ph [rax + rcx * 2], ymm0, 0
+    add rcx, 8
+    cmp rcx, r8
+    jb .store_kv_dim
+    lea rsi, [rsi + r8 * 4]
+    lea rdx, [rdx + r8 * 4]
     inc r14
     cmp r14, [n_kv_heads]
     jb .store_kv
@@ -252,7 +250,7 @@ job_attend:
     div qword [kv_group]
     imul rax, [ctx]
     imul rax, [head_dim]
-    shl rax, 2
+    add rax, rax
     mov rcx, [cur_layer]
     imul rcx, [kv_layer_bytes]
     add rax, rcx

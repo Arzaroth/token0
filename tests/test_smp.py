@@ -63,3 +63,18 @@ def test_x2apic_mode_gives_the_same_bits(kernel, tiny_model, tiny_model_path):
 def test_one_core_per_socket_is_counted(kernel, tiny_model_path):
     out = boot("tokens=1 n=1", initrd=tiny_model_path, smp="4,sockets=4,cores=1,threads=1")
     assert CPUS.search(out.stdout).groups() == (b"4", b"4")
+
+
+def test_cores_on_every_socket_are_counted(kernel, tiny_model_path):
+    out = boot("tokens=1 n=1", initrd=tiny_model_path, smp="4,sockets=2,cores=2,threads=1")
+    assert CPUS.search(out.stdout).groups() == (b"4", b"4")
+
+
+def test_hotplug_slots_are_not_waited_for(kernel, tiny_model_path):
+    out = boot("tokens=1 n=1", initrd=tiny_model_path, smp="2,maxcpus=8")
+    assert CPUS.search(out.stdout).groups() == (b"2", b"2")
+
+
+def test_without_acpi_cpuid_still_finds_every_core(kernel, tiny_model_path):
+    out = boot("tokens=1 n=1", initrd=tiny_model_path, smp=4, machine="acpi=off")
+    assert CPUS.search(out.stdout).groups() == (b"4", b"4")

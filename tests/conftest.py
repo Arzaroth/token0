@@ -23,6 +23,7 @@ def boot(
     stdin: bytes = b"",
     timeout: float = 60,
     cpu_extra: str = "",
+    machine: str = "",
 ) -> subprocess.CompletedProcess[bytes]:
     accel = qemu_accel()
     if cpu_extra:
@@ -42,6 +43,8 @@ def boot(
     ]  # fmt: skip
     if initrd is not None:
         cmd += ["-initrd", str(initrd)]
+    if machine:
+        cmd += ["-machine", machine]
     return subprocess.run(cmd, input=stdin, capture_output=True, timeout=timeout, check=False)
 
 

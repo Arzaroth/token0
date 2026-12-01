@@ -3,6 +3,8 @@
 Decode streams every weight once per token (616 MiB for Qwen3-0.6B), plus
 the KV cache of every past position, so memory bandwidth sets the ceiling;
 compute matters only while one or two cores cannot saturate the bus.
+Prefill streams the weights once per block of up to 16 prompt tokens, so it
+is bound by compute instead.
 
 ## What the kernel does about it
 
@@ -28,10 +30,15 @@ compute matters only while one or two cores cannot saturate the bus.
   one thread, nothing once memory-bound. Same int32 lane sums, so the same
   bits; `novnni` forces AVX2. Using EVEX encodings needs the AVX-512 state
   bits in XCR0, which `cpu_enable_simd` sets when CPUID 0xD offers them.
+- **Batched prefill**: a prompt goes through in blocks of 16 tokens (8 on
+  AVX2), each weight block loaded once and dotted against every token of the
+  block, with the bits of the single-token path
+  ([inference](inference.md), [decisions](../decisions.md)). The VNNI loop
+  biases the activations to unsigned once per matmul rather than fixing
+  signs per token, and computes a block's 16 scales with one `vmulps`.
 
-Not done, on purpose: 4-row blocking (the activation row already sits in L1,
-and the bus, not the loads, is the limit) and batched prefill (Later in the
-roadmap; it is where llama.cpp wins).
+Not done, on purpose: 4-row blocking for decode (the activation row already
+sits in L1, and the bus, not the loads, is the limit).
 
 ## Measuring
 
@@ -51,11 +58,30 @@ KVM guest with `-smp 8`, Qwen3-0.6B Q8_0, 2026-11-29):
 | 8 | 88.6 | 87.1 | n/a | 1063.7 |
 
 Decode is 41% faster than llama.cpp on one thread and level once both
-saturate memory (about 60 GB/s); prefill is token by token, so llama.cpp's
-batched matrix-matrix prefill is several times faster. Eight vCPUs on eight
-host cores are slower than four because they compete with the host. The
-prefill column was measured after prompt tokens stopped computing logits
-(2026-11-30), on a host too busy for an 8-thread figure.
+saturate memory (about 60 GB/s). Eight vCPUs on eight host cores are slower
+than four because they compete with the host. The prefill column predates
+batched prefill (below): it was measured token by token after prompt tokens
+stopped computing logits (2026-11-30), on a host too busy for an 8-thread
+figure.
+
+## Batched prefill
+
+Prefill rate before and after it, best of three, the two kernels
+interleaved run by run (2026-12-01). The host was busy throughout (load
+average 8.3 to 9.5 on its 8 CPUs, other benchmarks running), so the
+absolute rates are low: the old kernel's 25-token rate on one thread is 62
+here against 92 on a quiet host. The ratios are the result.
+
+| Threads | 25 tokens, before | after | 256 tokens, before | after |
+|---|---|---|---|---|
+| 1 | 62.0 tok/s | 136.2 tok/s | 58.9 tok/s | 123.4 tok/s |
+| 2 | 84.5 | 261.5 | 72.1 | 250.2 |
+| 4 | 66.7 | 368.5 | 99.4 | 459.8 |
+
+Two to five times faster, more with more threads: token by token, prefill
+was memory-bound like decode; in blocks it is compute-bound and scales with
+the cores. One thread at 64 tokens reached about 150 tok/s with less load
+(llama.cpp pp64: 155.6).
 
 ## Long context
 
@@ -125,6 +151,7 @@ Memory-bound from two threads (about 58 GB/s).
 
 ## Sources
 
-- `kernel/math.asm` (`attend`), `kernel/forward.asm` (KV store,
-  `job_attend`), `kernel/main.asm` (`run_bench`, `simd_select`),
+- `kernel/math.asm` (`attend`, the matmul loops), `kernel/forward.asm` (KV
+  store, `job_attend`, `prefill`), `kernel/main.asm` (`run_bench`,
+  `simd_select`),
   `kernel/boot.asm` (`cpu_enable_simd`)

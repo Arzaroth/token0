@@ -84,6 +84,8 @@ in NASM.
 - [x] Benchmark against llama.cpp on the same machine and core counts:
       decode +41% on one thread, level at saturation; prefill slower
       (token by token), see `brain/architecture/performance.md`.
+- [x] Batched (matrix-matrix) prefill: blocks of 16 prompt tokens (8 on
+      AVX2), same bits as token by token; two to five times faster prefill.
 
 ## M6 - Boot media
 
@@ -97,7 +99,6 @@ in NASM.
 
 - Sampling: temperature, top-k, top-p with a seeded xorshift.
 - Larger Qwen3 dense models (1.7B, 4B) through the same format.
-- Batched prefill (matrix-matrix) for long prompts.
 
 ## Not planned
 

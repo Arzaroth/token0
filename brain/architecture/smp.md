@@ -70,8 +70,9 @@ for in full rather than trusting a quiet spell.
 
 | Job | Split | Per worker |
 |---|---|---|
-| `job_matvec` (every matmul, the LM head included) | output rows | nothing: activations are quantised once by the BSP |
-| `job_attend` | kv heads, each with its group of query heads, so no two cores read the same cache rows | a scores row (`scores_stride` bytes apart) |
+| `job_matvec` (the matmuls of a single token, the LM head included) | output rows | nothing: activations are quantised once by the BSP |
+| `job_matmat` (the batched matmuls of a prompt block) | output rows | nothing: every token's activations are quantised by the BSP |
+| `job_attend` | kv heads, each with its group of query heads for every token of the block, so no two cores read the same cache rows | a scores row (`scores_stride` bytes apart) |
 
 Each output element is computed by exactly one worker with the same
 instructions in the same order, so the logits are bit-identical for any

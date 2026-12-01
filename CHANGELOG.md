@@ -29,7 +29,10 @@ All notable changes to this project are documented here. The format follows
   Enter only has the last word and the closing template left to feed, and
   a backspace past a fed word rolls it back. Replies are unchanged, token
   for token. The status line counts the tokens fed after Enter and says how
-  many were typed ahead; `print_tokens` also prints their ids.
+  many were typed ahead; `print_tokens` also prints their ids. With
+  Qwen3-0.6B on four cores, the first reply after boot starts 29 ms after
+  Enter instead of 108 when the host backs the guest with 4 KiB pages, and
+  about 29 instead of 50 on later turns.
 
 ### Fixed
 

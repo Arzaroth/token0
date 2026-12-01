@@ -150,24 +150,32 @@ The chat does its work while waiting for keys (`read_line`'s idle function,
 3. **Finished words**: each pretoken that is not the last of the line is
    fed as soon as the next byte is typed.
 
+The idle function feeds known ids through `forward_batch`, up to one
+prefill block per call, and Enter prefills the rest in blocks.
+
 Time from Enter to the first reply byte, host-side, Qwen3-0.6B, `-smp 4`,
-`Write a haiku about the sea.` typed at 8 characters a second after 1.5 s,
-guest RAM on 4 KiB pages (`memory-backend-file` on `/dev/shm`) to force the
-slow case, best of three (2026-12-01, load average below 3 while sibling
-benchmarks ran):
+`Write a haiku about the sea.` (22 prompt tokens) typed at 8 characters a
+second after 1.5 s, best of three, each layer on top of master with batched
+prefill and the f16 KV cache (2026-12-01, load average about 2 while
+sibling sessions ran). "4 KiB" backs guest RAM with a file on `/dev/shm`
+to force the slow first touch; "huge pages" is QEMU's default.
 
-| Kernel | first turn | second turn | fed ahead |
-|---|---|---|---|
-| no typing ahead (0.7.0) | 189 ms | 143 ms | 0 |
-| + warming | 143 ms | 144 ms | 0 |
-| + opening tokens | 120 ms | 125 ms | 3 of 22 |
-| + finished words | 72 ms | 73 ms | 10 of 22 |
+| Kernel | 4 KiB first turn | 4 KiB second turn | huge pages first turn | huge pages second turn | fed ahead |
+|---|---|---|---|---|---|
+| master, no typing ahead | 108 ms | 53 ms | 54 ms | 50 ms | 0 |
+| + warming | 54 ms | 53 ms | 56 ms | 50 ms | 0 |
+| + opening tokens | 49 ms | 51 ms | 47 ms | 47 ms | 3 of 22 |
+| + finished words | 29 ms | 29 ms | 27 ms | 28 ms | 10 of 22 |
 
-Pasting the line at once 0.3 s after the prompt gives no word time to
-finish: 192, 143, 122 and 122 ms. With guest RAM on huge pages the first
-turn of 0.7.0 is already warm (152 ms against 142 ms). What is left at
-Enter for the haiku line is the last pretoken (`.`) and the closing
-template, 12 tokens fed token by token then.
+Pasting the line at once 0.3 s after the prompt (4 KiB) leaves no word
+finished before Enter: 111, 54, 53 and 55 ms for the first turn. Warming
+removes the first-touch cost; the rest of the gain is the tokens no longer
+fed after Enter. Boot to `ready` stays at 7 ms in the kernel on every
+layer. What is left at Enter for the haiku line is the last pretoken (`.`)
+and the closing template, 12 tokens in one prefill block.
+
+Before batched prefill (token by token, 0.7.0 base, same setup on 4 KiB
+pages) the same layers measured 189, 143, 120 and 72 ms.
 
 ## Qwen3-1.7B
 

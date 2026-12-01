@@ -11,6 +11,10 @@ All notable changes to this project are documented here. The format follows
 - The UEFI framebuffer console scrolls about 8x faster (at 1080p a
   scrolled line drops from about 2.3 ms to 0.25 ms): it redraws only the
   cells that changed, eight pixels to a store, a pixel line at a time.
+- The kernel is ready in about 10 ms instead of 35 under KVM (44 on one
+  core): the TSC is calibrated while the other cores start,
+  modern CPUs get no 10 ms delay between INIT and STARTUP (as in Linux),
+  and the start-up stops waiting as soon as the last core checks in.
 
 ### Fixed
 
@@ -21,6 +25,9 @@ All notable changes to this project are documented here. The format follows
   so no byte is lost.
 - The keyboard works on machines without a COM1 port. The kernel used to
   read the missing port's `0xFF` as typed input and fill the line with it.
+- On a busy host the kernel sometimes booted with fewer cores than the VM
+  has: it now reads the core count from the ACPI MADT and waits for all of
+  them (100 ms at most). Cores on a second socket are counted too.
 
 ## [0.7.0] - 2026-11-30
 

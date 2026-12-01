@@ -70,13 +70,18 @@ so CI tests tokenizer parity without the 11 MB Qwen3 tokenizer. Its embedding
 is scaled down (std 0.05) so the layers, not the tied embedding, drive the
 next token and greedy output varies.
 
-## Broadcast INIT-SIPI, no ACPI (2026-11-29)
+## Broadcast INIT-SIPI, the MADT for the count (2026-12-01)
 
-token0 does not parse the MADT, it only broadcasts: no ACPI tables to find
-and walk, and the start-up wait ends when
-CPUID's logical processor count has checked in (100 ms at most). The cost is
-on boards where CPUID's count is not the number of enabled cores: the wait
-runs to its limit, and disabled cores receive the INIT too.
+Cores are still started by broadcast INIT-SIPI, so disabled cores receive
+the INIT too, but the MADT is read for how many to wait for: CPUID leaf 1
+counts one package and is not trusted at 1, so the wait could only end on a
+quiet spell, which cost 10 ms on one core and lost late cores on a loaded
+host. Reading the MADT is a short scan and a table walk, no AML. Without a
+MADT (UEFI through GRUB) the CPUID rule stays: wait for its count or for
+10 ms without a new core, 100 ms at most.
+
+Replaces "Broadcast INIT-SIPI, no ACPI" (2026-11-29), which waited on
+CPUID's count alone.
 
 ## Sleeping workers (2026-11-29)
 

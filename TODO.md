@@ -14,8 +14,15 @@ Feature backlog with design notes lives in [ROADMAP.md](ROADMAP.md).
 - **A fault on an AP**: the BSP waits for its done flag forever, and the
   exception text can interleave with the BSP's output. Give dispatch a
   timeout and the console a lock.
-- **MADT**: broadcast INIT is still the only way cores are found; revisit
-  on real hardware.
+- **MADT**: broadcast INIT is still the only way cores are found (the MADT
+  only gives the count to wait for); revisit on real hardware. Under UEFI
+  there is no RSDP in low memory, so the count falls back to CPUID's
+  quiet-spell rule, which can lose cores whose vCPU starts late on a busy
+  host; Multiboot 2 would hand over the RSDP.
+- **Console cost at boot**: each character is about seven exits to QEMU
+  (LSR poll, THR write, VGA cell, four CRTC writes for the cursor), most of
+  the remaining in-kernel boot time; moving the cursor once per string or
+  line, and filling the 16550 FIFO after one LSR check, would cut it.
 
 ## Development
 

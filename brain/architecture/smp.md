@@ -13,26 +13,40 @@ worker.
    flags (zeroed), and copies the trampoline to `0x8000`. In x2APIC mode
    the ICR, EOI and spurious registers are MSRs `0x830`, `0x80B`, `0x80F`,
    and every AP switches its own APIC to x2APIC too.
-2. Broadcast INIT to all but itself, 10 ms, broadcast STARTUP (vector 8, so
-   `0x8000`), 200 us, a second STARTUP. Delays are PIT channel 2 one-shots
-   (`pit_wait`).
-3. It waits, 1 ms at a time and at most 100 ms, until as many cores as
-   CPUID leaf 1 reports (`EBX[23:16]`, trusted only when HTT is set and it
-   is above 1) have checked in, or until the count has not moved for 10 ms.
-   `cpus` = APs online + 1; `n_workers` = `cpus`, capped by `threads=`.
-   PIT waits give up after 2^24 polls, for boards with the 8254 gated off.
-4. **Trampoline** (real mode at `0x8000`): loads the kernel's GDT through a
+2. It works out how many cores to expect (`expected_cpus`): the enabled
+   local APIC and x2APIC entries of the ACPI MADT (`kernel/acpi.asm`: the
+   RSDP from the EBDA's first KiB or `0xE0000-0xFFFFF`, then the RSDT or
+   XSDT, every table checksummed and bounds-checked), capped at 64. Without
+   a MADT (GRUB under UEFI leaves no RSDP in low memory) it falls back to
+   CPUID leaf 1's `EBX[23:16]`, trusted only when HTT is set and it is above
+   1; that counts one package only.
+3. It starts PIT channel 2 as a running clock (`pit_start`, then
+   `pit_clock` reads the latched count, accumulated over wraps, with the
+   TSC bracketing the latch), broadcasts INIT to all but itself, waits,
+   broadcasts STARTUP (vector 8, so `0x8000`), waits, sends a second
+   STARTUP. The waits follow Linux's `smp_set_init_udelay()`: none after
+   INIT and 20 us between the STARTUPs on Intel family 6+, AMD 0xF+ and
+   Hygon 0x18+; 10 ms and 200 us on anything older (`sipi_delays`).
+4. It polls the clock and the online count until every expected core has
+   checked in, at most 100 ms. With only CPUID's count, or none, the wait
+   also ends once the count has not moved for 10 ms. Either way it lasts at
+   least 2 ms, the TSC calibration window (see Timing). `cpus` = APs
+   online + 1; `n_workers` = `cpus`, capped by `threads=`. The clock polls
+   give up after 2^24, for boards with the 8254 gated off.
+5. **Trampoline** (real mode at `0x8000`): loads the kernel's GDT through a
    pointer inside the trampoline, loads CR0 = PE|ET (so caches are on
    whatever the firmware left in CD/NW), far-jumps to 32-bit code
    (selector `0x18`), enables PAE, loads the kernel's PML4, sets EFER.LME and
    PG, far-jumps to `ap_entry64` in the kernel.
-5. **ap_entry64**: takes an id with `lock xadd`, its stack, SIMD state
+6. **ap_entry64**: takes an id with `lock xadd`, its stack, SIMD state
    (`cpu_enable_simd`), the IDT, enables its APIC, counts itself online, then
    waits for the BSP to publish `n_workers`. An AP whose worker number
    (id + 1) is not below `n_workers` halts for good.
 
-Broadcast INIT-SIPI needs no ACPI parsing and works under QEMU and on most
-boards; the MADT would give the exact list ([decisions](../decisions.md)).
+Cores are found by broadcast INIT-SIPI alone; the MADT only says how many
+to wait for ([decisions](../decisions.md)). On a loaded host a vCPU can
+first run 5-20 ms after the STARTUP, which is why a known count is waited
+for in full rather than trusting a quiet spell.
 
 ## Jobs
 
@@ -64,12 +78,16 @@ layer.
 
 ## Timing
 
-`tsc_calibrate` counts TSC ticks over 10 ms of PIT channel 2.
+There is no separate calibration: the PIT clock runs from just before the
+INIT to the end of the wait for the cores (2 ms at least), and `smp_init`
+sets `tsc_hz` = TSC ticks x 1193182 / PIT ticks over that window. Under KVM
+on the development machine it lands within 0.03% of the host's refined TSC
+calibration.
 `put_ms` and `put_rate` print ticks as milliseconds and counts per second.
 The boot line reports the TSC (which starts at reset) and the TSC since
 `entry32`.
 
 ## Sources
 
-- `kernel/smp.asm`, `kernel/boot.asm`, `kernel/math.asm`, `kernel/forward.asm`,
-  `tests/test_smp.py`
+- `kernel/smp.asm`, `kernel/acpi.asm`, `kernel/boot.asm`, `kernel/math.asm`,
+  `kernel/forward.asm`, `tests/test_smp.py`

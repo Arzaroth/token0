@@ -58,7 +58,34 @@ prefill column was measured after prompt tokens stopped computing logits
 The first prompt after boot prefills slower (as low as 41 tok/s on one
 thread): under KVM the first touch of each model page is slow, and the
 kernel does not touch the model while booting, so it is ready in about
-230 ms.
+215 ms.
+
+## Boot time
+
+`ready: ... ms in the kernel`, Qwen3-0.6B under KVM with `tokens=1 n=1`,
+20 boots per row, the two kernels back to back, Ryzen 7 7800X3D shared with
+five other QEMU benchmarks (load 6-8), 2026-12-01:
+
+| Cores | 0.7.0 min / median / max | now min / median / max |
+|---|---|---|
+| 1 | 36 / 44 / 57 ms | 9 / 10 / 17 ms |
+| 4 | 33 / 35 / 63 ms | 9 / 12 / 15 ms |
+| 8 | 32 / 34 / 46 ms | 8 / 9 / 14 ms |
+
+0.7.0 spent 10 ms calibrating the TSC, 10 ms between INIT and STARTUP and
+at least 10 ms more waiting for a quiet spell when CPUID's count was not
+trusted; on the busy host it also came up short of cores in about one boot in
+twenty (one of these 8-core boots came up with 7). Earlier runs saw 0.7.0
+reach 99 ms and the new kernel 91 ms when the host descheduled the BSP's
+vCPU. Now the SMP start-up takes 2 ms (the calibration window), and the
+cores check in after 0.1-1 ms when the host is not starving their vCPU
+threads.
+
+What is left is mostly the console: every character costs about seven
+exits to QEMU (LSR poll, THR write, the VGA cell and four CRTC writes for
+the cursor), roughly 50-150 us a character on a busy host, so the five boot
+lines cost 6-10 ms. Skipping the cursor update alone saved about a third of
+it in a test build.
 
 ## Qwen3-1.7B
 

@@ -42,13 +42,14 @@ found at the start of a word, `cmdline_flag` tests for a bare word,
 
 ## After the banner
 
-`kmain` picks the matvec loop (`simd_select`), calibrates the TSC,
-sets up memory ([memory.md](memory.md)), wakes the other cores
-([smp.md](smp.md)), loads the model, prints its summary and
-`ready: <ms> ms after power-on, <ms> ms in the kernel`, then runs the mode
-the command line asks for. Under KVM the kernel's part is about 25 ms, 10 of
-them calibrating the TSC; the rest of the time since power-on is SeaBIOS and
-QEMU loading the 616 MiB module.
+`kmain` picks the matvec loop (`simd_select`), sets up memory
+([memory.md](memory.md)), wakes the other cores and calibrates the TSC
+while they come up ([smp.md](smp.md)), loads the model, prints its summary
+and `ready: <ms> ms after power-on, <ms> ms in the kernel`, then runs the
+mode the command line asks for. Under KVM the kernel's part is about 10 ms,
+most of it console output
+([performance](performance.md#boot-time)); the rest of the time since
+power-on is SeaBIOS and QEMU loading the 616 MiB module.
 
 ## Sources
 

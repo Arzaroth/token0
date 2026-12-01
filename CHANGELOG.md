@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-01
+
 ### Fixed
 
 - Under UEFI (no MADT in reach) the kernel sometimes came up on fewer cores

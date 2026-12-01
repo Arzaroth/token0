@@ -19,7 +19,7 @@ token0 run models/qwen3-0.6b.t0                              # boot it under QEM
 ```
 
 ```
-token0 0.8.0
+token0 0.8.1
 cpus: 4, threads 4
 model: 28 layers, dim 1024, vocab 151936, context 2048, 616 MiB
 ready: 215 ms after power-on, 10 ms in the kernel

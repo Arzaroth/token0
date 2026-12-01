@@ -252,6 +252,9 @@ smp_init:
     push r13
     push r14
     push r15
+    call expected_cpus
+    mov r12, rax
+    push rdx
     call pit_start
     call pit_clock
     mov rbp, rax
@@ -269,20 +272,6 @@ smp_init:
     call pit_wait
     mov esi, IPI_STARTUP
     call lapic_send
-    push rbx
-    mov eax, 1
-    cpuid
-    shr ebx, 16
-    movzx r12d, bl
-    test edx, 1 << 28
-    jnz .expected
-    xor r12d, r12d
-.expected:
-    cmp r12d, 1
-    ja .target
-    xor r12d, r12d
-.target:
-    pop rbx
     mov ebx, SETTLE_MS_MAX
     xor r13d, r13d
     mov r15, [pit_ticks]
@@ -310,7 +299,7 @@ smp_init:
     jmp .tick
 .same:
     inc r13d
-    cmp r13d, SETTLE_STABLE
+    cmp r13, [rsp]
     jae .settled
 .tick:
     dec ebx
@@ -333,6 +322,7 @@ smp_init:
     mul rdx
     div rcx
     mov [tsc_hz], rax
+    add rsp, 8
     pop r15
     pop r14
     pop r13
@@ -357,6 +347,37 @@ smp_init:
 .threads:
     mov [n_workers], rbx
     lock inc qword [workers_set]
+    pop rbx
+    ret
+
+; Returns rax = how many cores to wait for (0: unknown), rdx = after how many
+; 1 ms steps without a new core the wait may end anyway. A MADT count is
+; exact and waited for in full; CPUID leaf 1's EBX[23:16] counts one package
+; and is trusted only when HTT is set and it is above 1.
+expected_cpus:
+    call madt_cpus
+    test rax, rax
+    jz .cpuid
+    cmp rax, MAX_CPUS
+    jbe .madt
+    mov eax, MAX_CPUS
+.madt:
+    mov edx, SETTLE_MS_MAX
+    ret
+.cpuid:
+    push rbx
+    mov eax, 1
+    cpuid
+    test edx, 1 << 28
+    jz .unknown
+    shr ebx, 16
+    movzx eax, bl
+    cmp eax, 1
+    ja .known
+.unknown:
+    xor eax, eax
+.known:
+    mov edx, SETTLE_STABLE
     pop rbx
     ret
 

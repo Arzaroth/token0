@@ -36,6 +36,7 @@ mb_header:
 %include "font.asm"
 %include "cmdline.asm"
 %include "memory.asm"
+%include "acpi.asm"
 %include "smp.asm"
 %include "math.asm"
 %include "model.asm"

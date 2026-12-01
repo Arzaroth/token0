@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows
 - The KV cache is stored as f16 instead of f32: half the memory (224 MiB
   for Qwen3-0.6B at 2048 positions) and faster decode and prefill at long
   context. The numpy reference rounds K and V the same way.
+- Prompts are prefilled in blocks: each weight row is read once and dotted
+  against up to 16 prompt tokens (8 without AVX-512 VNNI), with the same
+  bits as token by token. Chat prompts, `prompt=`, `tokens=` and `bench=`
+  prefill two to five times faster with Qwen3-0.6B.
 
 ### Fixed
 

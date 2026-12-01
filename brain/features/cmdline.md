@@ -12,8 +12,8 @@ the kernel's options as words.
 | `think` | Start the chat with thinking on (as `/think`) |
 | `prompt=TEXT` | One chat turn with the rest of the command line as the message, then exit; must come last |
 | `threads=N` | Use at most N cores (default: all) |
-| `bench=P,N` | One untimed pass, then feed P tokens and decode N; print `bench: P prefill at X tok/s, N decode at Y tok/s` and exit |
-| `novnni` | Use the AVX2 matvec even when the CPU has AVX-512 VNNI |
+| `bench=P,N` | One untimed pass, then prefill P tokens (in blocks, like a prompt) and decode N; print `bench: P prefill at X tok/s, N decode at Y tok/s` and exit |
+| `novnni` | Use the AVX2 matmul loops even when the CPU has AVX-512 VNNI (prefill blocks of 8 instead of 16) |
 | `x2apic` | Switch the APIC to x2APIC mode when the CPU has it (firmware may already have) |
 | `print_tokens` | Print each chat turn's prompt ids (`prompt ids: ...`) |
 | (none of `tokens=`, `prompt=`) | Boot into the [chat](chat.md) |

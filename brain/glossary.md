@@ -16,8 +16,9 @@
 - **Tiny model**: a random `.t0` with small dimensions, for tests.
 - **Turn**: one user message and the assistant's reply. Turns share one KV
   cache until `/clear`.
-- **Prefill / decode**: feeding the prompt's tokens, then generating one token
-  at a time.
+- **Prefill / decode**: feeding the prompt's tokens (in blocks of up to 16,
+  see [inference](architecture/inference.md)), then generating one token at
+  a time.
 - **Gate**: `mise run check`; must be green before a merge or release.
 
 ## Sources

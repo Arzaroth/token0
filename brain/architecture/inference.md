@@ -1,6 +1,6 @@
 # Inference
 
-`kernel/forward.asm` runs one token through the model with the AVX2 kernels
+`kernel/forward.asm` runs a block of tokens through the model with the AVX2 kernels
 in `kernel/math.asm`; `src/token0/reference.py` and `src/token0/quant.py` do
 the same arithmetic in numpy. All of it is float32 with separate multiply and
 add (no FMA) in fixed orders, so the two agree bit for bit
@@ -23,6 +23,12 @@ add (no FMA) in fixed orders, so the two agree bit for bit
 3. `logits = Embedding @ rmsnorm(x, final_norm)`; greedy takes the first
    maximum. Only for tokens whose logits are read: the last prompt token and
    each generated one (`forward` takes the flag in `rsi`).
+
+A prompt goes through in blocks (`prefill`): every step above runs for each
+token of the block, with the matmuls done for the whole block at once and
+token `t` of the block at position `pos + t`. Its k and v reach the cache
+before attention, which reads positions up to `pos + t` only, so the block
+is causal and each token gets the same bits as fed alone.
 
 ## Building blocks
 
@@ -57,15 +63,37 @@ add (no FMA) in fixed orders, so the two agree bit for bit
   then per block `vpsignb` (x takes w's sign), `vpabsb`, `vpmaddubsw`,
   `vpmaddwd` with ones, `vcvtdq2ps`, `vmulps` by the broadcast scale,
   `vaddps` into accumulator `ymm0..3`.
+- **Batched matmul** (`matmul_batch` = `quantize_strided` per token +
+  `matmat_rows_*`, one loop per block size): each weight block is loaded once
+  and dotted against every token of the block. The activations are
+  interleaved block by block (`act_q[block][token][32]`, scales
+  `act_d[block][token]`), so the tokens sit at fixed offsets. Each output
+  element keeps `matvec_rows`' order: the loop walks block `j` of every group
+  of four for `j = 0..3` in turn, so a token needs one accumulator register
+  instead of four, parks the four partial sums on the stack and adds them as
+  `(acc0 + acc1) + (acc2 + acc3)`. One `vmulps` gives the scales of every
+  token of a block. The VNNI loop takes activations biased to unsigned
+  (`x + 128`, the `0x80` xor in `quantize_strided`) and starts each int32
+  lane at `-128 * sum(w)`, which gives the same lane sums as the sign trick
+  without the per-token `vpsignb`; it runs 16 tokens a block, the 16th
+  accumulator in `ymm23` (EVEX). The AVX2 loop keeps the sign trick and
+  stops at 8 (16 registers). A block of one token goes to `matvec_rows`.
 - **quantize_act**: max of `|x|` per block, `d = max / 127`,
   `1 / d` (0 when `d` is 0), `vcvtps2dq` (round to nearest even),
   `vpackssdw`, `vpacksswb`, then `vpermd` to undo the per-lane interleave.
 - **attend**: keys and values widened from f16 with `vcvtph2ps`; scores, max, `vexp` over the row in chunks of 8 (the scores
   buffer has 8 floats of slack), sequential sum, then the weighted sum of
   values accumulated position by position.
-- **forward**: embedding row (`dequant_row`), per layer the steps above, the
-  q and k heads normalised and rotated in place in the QKV buffer, k and v
-  rounded to f16 (`vcvtps2ph`, nearest even) into the cache at `pos`, then the LM head; `pos` advances.
+- **forward_batch**: `forward` is the block of one. Embedding rows
+  (`dequant_row`), per layer the steps above with one buffer row per token
+  (the activation buffers are `PREFILL_MAX` rows deep), the q and k heads
+  normalised and rotated in place in the QKV buffer, k and v rounded to f16
+  (`vcvtps2ph`, nearest even) into the cache at `pos + t`, attention
+  dispatched by kv head (each worker takes every token of its heads), then
+  the LM head on the last token only; `pos` advances by the block.
+- **prefill**: cuts a prompt into blocks of `prefill_max` (16 with VNNI, 8
+  with AVX2). The chat prompt, `prompt=`, `tokens=` and the `bench=` prefill
+  all go through it.
 
 ## Sources
 

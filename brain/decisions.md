@@ -99,6 +99,20 @@ vCPUs are slower because they compete with the host's own threads. Speed
 work beyond this point means reading fewer bytes per token, not more
 compute.
 
+## Batched prefill keeps the single-token order (2026-12-01)
+
+A prompt runs through the model in blocks, each weight row dotted against
+every token of the block, but each output element is still summed exactly as
+`matvec_rows` sums it: same blocks, same four accumulators, same pairwise
+combine, no FMA. So the numpy reference needs no batched path, and a prompt
+fed in blocks gives the same bits as fed token by token. To fit a block's
+accumulators in registers, the loop walks one accumulator index at a time
+(`j = 0..3`) rather than one group of four blocks at a time. Block size by
+measurement on one thread with 64 prompt tokens: VNNI 8 / 12 / 16 gave about
+135 / 135 / 150 tok/s, and 4 or 6 were slower than 8. 16 is the most the
+EVEX registers and a one-zmm scale vector allow. AVX2 stops at 8, its
+16-register limit.
+
 ## Special tokens in user text stay text (2026-11-29)
 
 Hugging Face splits added tokens out of the input, so a message containing

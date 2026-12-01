@@ -179,7 +179,7 @@ model_init:
 
     mov rax, [ctx]
     imul rax, [kv_dim]
-    shl rax, 2
+    add rax, rax
     mov [kv_layer_bytes], rax
     imul rax, [n_layers]
     mov r12, rax

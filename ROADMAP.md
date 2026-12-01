@@ -89,7 +89,7 @@ in NASM.
       thread, 3x on four.
 - [x] Work while the user types: the model warmed, the template's opening
       and finished words fed ahead, so Enter feeds only the last word and
-      the closing template (time to first token 189 -> 72 ms).
+      the closing template (time to first token after boot 108 -> 29 ms).
 
 ## M6 - Boot media
 

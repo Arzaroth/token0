@@ -7,7 +7,7 @@ chat on COM1, the screen (VGA text, or the framebuffer under UEFI) and the PS/2 
 ```
 > What is the capital of France?
 The capital of France is **Paris**.
-[9 tokens, 144.3 tok/s prefill, 9 typed ahead, 105.0 tok/s decode, context 30/2048]
+[9 tokens, 368.5 tok/s prefill, 9 typed ahead, 95.4 tok/s decode, context 30/2048]
 ```
 
 - **Input**: `read_line` polls COM1 and the keyboard together and echoes on

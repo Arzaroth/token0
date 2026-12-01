@@ -85,7 +85,8 @@ in NASM.
       decode +41% on one thread, level at saturation; prefill slower
       (token by token), see `brain/architecture/performance.md`.
 - [x] Batched (matrix-matrix) prefill: blocks of 16 prompt tokens (8 on
-      AVX2), same bits as token by token; two to five times faster prefill.
+      AVX2), same bits as token by token; prefill 1.5x faster on one
+      thread, 3x on four.
 
 ## M6 - Boot media
 

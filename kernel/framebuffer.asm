@@ -302,6 +302,10 @@ fb_putc:
     push rdx
     push rdi
     push rsi
+    push r8
+    push r9
+    push r10
+    push r11
     mov rcx, [vga_pos]
     call fb_draw_cell
     cmp al, 10
@@ -346,24 +350,46 @@ fb_putc:
     mov rcx, [fb_cells]
     cmp [vga_pos], rcx
     jb .done
-    sub rcx, [fb_cols]
-    mov rsi, fb_text
-    add rsi, [fb_cols]
-    mov rdi, fb_text
-    rep movsb
-    mov rcx, [fb_cols]
-    mov al, ' '
-    rep stosb
     mov rax, [fb_cols]
     sub [vga_pos], rax
+    lea rdi, [fb_text + rcx]
+    mov rcx, rax
+    mov al, ' '
+    rep stosb
     xor ecx, ecx
-.redraw:
-    call fb_draw_cell
-    inc rcx
+.row:
+    mov r8, [fb_cols]
+    lea r9, [rcx + r8]
+    mov r10, r9
+    mov r11, rcx
+    mov rsi, rcx
+.col:
+    mov al, [fb_text + rsi + r8]
+    cmp al, [fb_text + rsi]
+    je .same
+    mov [fb_text + rsi], al
+    cmp r10, rsi
+    cmova r10, rsi
+    lea r11, [rsi + 1]
+.same:
+    inc rsi
+    cmp rsi, r9
+    jb .col
+    sub r11, r10
+    jbe .next
+    mov rcx, r10
+    mov rdx, r11
+    call fb_draw_cells
+.next:
+    mov rcx, r9
     cmp rcx, [fb_cells]
-    jb .redraw
+    jb .row
 .done:
     call fb_draw_cursor
+    pop r11
+    pop r10
+    pop r9
+    pop r8
     pop rsi
     pop rdi
     pop rdx

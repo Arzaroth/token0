@@ -24,7 +24,7 @@ fb_cols:    resq 1
 fb_rows:    resq 1
 fb_cells:   resq 1
 fb_fg:      resd 1
-fb_text:    resb FB_MAX_COLS * FB_MAX_ROWS
+fb_text:    resb FB_MAX_COLS * (FB_MAX_ROWS + 1)
 num_buf:    resb 32
 module_base:    resq 1
 module_size:    resq 1

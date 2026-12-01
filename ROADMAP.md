@@ -45,8 +45,8 @@ in NASM.
 - [x] Kernels: Q8_0 x int8 dot product (AVX2 `vpmaddubsw` with sign trick,
       F16C scales), RMSNorm, QK-norm, RoPE, softmax, SiLU, argmax. Decided:
       vectorised polynomial exp; sin/cos from the file's RoPE table.
-- [x] Forward pass with an f32 KV cache, head-major per layer. Default
-      context 2048 (`ctx=`).
+- [x] Forward pass with a KV cache, head-major per layer (f32, f16 since
+      M5). Default context 2048 (`ctx=`).
 - [x] `tokens=` on the command line: feed ids, greedy-generate, print ids;
       boot test checks them against the reference on the tiny model, bit for
       bit including the logits, and on Qwen3-0.6B with `TOKEN0_MODEL`.
@@ -79,6 +79,8 @@ in NASM.
 - [x] Fused QKV and gate/up matmuls, prefetching 2 KiB ahead. Decided: no
       4-row blocking, the bus is the limit, not the loads.
 - [x] AVX-512 VNNI path picked at boot when the CPU has it (`novnni`).
+- [x] f16 KV cache (F16C on store and in attention), split across cores by
+      kv head: half the cache, decode 20 to 30% faster at 1900 positions.
 - [x] Benchmark against llama.cpp on the same machine and core counts:
       decode +41% on one thread, level at saturation; prefill slower
       (token by token), see `brain/architecture/performance.md`.

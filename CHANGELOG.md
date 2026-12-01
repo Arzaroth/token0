@@ -15,6 +15,9 @@ All notable changes to this project are documented here. The format follows
   core): the TSC is calibrated while the other cores start,
   modern CPUs get no 10 ms delay between INIT and STARTUP (as in Linux),
   and the start-up stops waiting as soon as the last core checks in.
+- The KV cache is stored as f16 instead of f32: half the memory (224 MiB
+  for Qwen3-0.6B at 2048 positions) and faster decode and prefill at long
+  context. The numpy reference rounds K and V the same way.
 
 ### Fixed
 

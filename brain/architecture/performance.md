@@ -1,8 +1,8 @@
 # Performance
 
-Decode streams every weight once per token (616 MiB for Qwen3-0.6B), so
-memory bandwidth sets the ceiling; compute matters only while one or two
-cores cannot saturate the bus.
+Decode streams every weight once per token (616 MiB for Qwen3-0.6B), plus
+the KV cache of every past position, so memory bandwidth sets the ceiling;
+compute matters only while one or two cores cannot saturate the bus.
 
 ## What the kernel does about it
 
@@ -19,6 +19,10 @@ cores cannot saturate the bus.
 - **Prefetch** of the weight stream 2 KiB ahead of the matvec loop
   (`PREFETCH_AHEAD` in `kernel/math.asm`): about +9% on one thread; 4 KiB was
   as good, 512 bytes and 8 KiB worse.
+- **f16 KV cache**: K and V are rounded to f16 on store (`vcvtps2ph`) and
+  widened in `attend` (`vcvtph2ps`), 112 KiB per past position for
+  Qwen3-0.6B instead of 224 KiB. Attention is split by kv head, so the
+  query heads sharing one kv head read it on one core.
 - **AVX-512 VNNI** (`vpdpbusd`, on ymm registers) replaces `vpmaddubsw` and
   `vpmaddwd` when CPUID has AVX512F, AVX512VL and AVX512_VNNI: about +3% on
   one thread, nothing once memory-bound. Same int32 lane sums, so the same
@@ -52,6 +56,24 @@ batched matrix-matrix prefill is several times faster. Eight vCPUs on eight
 host cores are slower than four because they compete with the host. The
 prefill column was measured after prompt tokens stopped computing logits
 (2026-11-30), on a host too busy for an 8-thread figure.
+
+## Long context
+
+At 1900 positions the cache read per token (about 210 MiB in f16, 420 MiB
+in f32) is no longer small next to the weights. Same machine, host busy with other
+benchmarks (load 4 to 13), interleaved runs, best of three (2026-12-01):
+
+| bench | Threads | f32 cache decode | f16 cache decode | f32 cache prefill | f16 cache prefill |
+|---|---|---|---|---|---|
+| 25,64 | 1 | 71.0 tok/s | 71.1 tok/s | 99.0 tok/s | 95.4 tok/s |
+| 25,64 | 4 | 101.8 | 103.8 | 149.0 | 146.6 |
+| 1900,64 | 1 | 33.3 | 39.9 | 53.9 | 63.5 |
+| 1900,64 | 4 | 49.3 | 64.9 | 69.9 | 102.1 |
+
+Short prompts do not change; at 1900 positions decode is 20 to 30% faster.
+A second pass of the same runs agreed within the noise. Splitting attention
+by kv head instead of query head measured no different from the f16 change
+alone.
 
 ## First prompt after boot
 
@@ -103,5 +125,6 @@ Memory-bound from two threads (about 58 GB/s).
 
 ## Sources
 
-- `kernel/math.asm`, `kernel/main.asm` (`run_bench`, `simd_select`),
+- `kernel/math.asm` (`attend`), `kernel/forward.asm` (KV store,
+  `job_attend`), `kernel/main.asm` (`run_bench`, `simd_select`),
   `kernel/boot.asm` (`cpu_enable_simd`)

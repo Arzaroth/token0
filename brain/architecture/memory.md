@@ -25,7 +25,7 @@ ids and byte-to-token entries inside the vocabulary, and every token's
 bytes inside the file. A failure panics with `model header out of range`.
 `merge_lookup` also stops after one pass over the table.
 
-Budget for Qwen3-0.6B: 616 MiB of weights plus 448 MiB of KV cache at 2048
+Budget for Qwen3-0.6B: 616 MiB of weights plus 224 MiB of f16 KV cache at 2048
 positions, so 2 GiB of RAM is comfortable.
 
 ## Sources

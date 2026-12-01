@@ -228,14 +228,17 @@ forward:
     jnz .norm_rope_heads
     ret
 
-; Attention for this worker's share of the query heads in layer cur_layer.
+; Attention for the query heads of this worker's share of the kv heads in
+; layer cur_layer.
 job_attend:
     push rbx
     push r12
     push r13
     mov r12, rdi
-    mov rdx, [n_heads]
+    mov rdx, [n_kv_heads]
     call share
+    imul rax, [kv_group]
+    imul rdx, [kv_group]
     mov rbx, rax
     mov r13, rdx
     mov rax, [scores_stride]

@@ -106,8 +106,12 @@ workers_set:    resq 1
 sleepers:       resq 1
 done_flags:     resq 1
 job_fn:         resq 1
+warm_end:       resq 1
+warm_on:        resb 1
                 alignb 64
 job_gen:        resq 1
+                alignb 64
+warm_next:      resq 1
                 alignb 64
 mm_out:         resq 1
 mm_q:           resq 1

@@ -73,6 +73,7 @@ read_line:
     mov r12, rdi
     mov r13, rsi
     xor ebx, ebx
+    call warm_begin
 .poll:
     call serial_poll
     cmp eax, -1
@@ -80,6 +81,8 @@ read_line:
     call ps2_poll
     cmp eax, -1
     jne .got
+    call warm_step
+    jnc .poll
     pause
     jmp .poll
 .got:
@@ -95,6 +98,7 @@ read_line:
     jne .not_cr
     mov byte [last_cr], 1
 .enter:
+    mov byte [warm_on], 0
     call put_newline
     mov rax, rbx
     pop r13

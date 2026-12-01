@@ -18,6 +18,11 @@ mem_init:
     mov edx, [rsi + 4]
     sub rdx, rax
     mov [module_size], rdx
+    mov rcx, rax
+    and rcx, ~(PAGE_SIZE - 1)
+    mov [warm_next], rcx
+    add rax, rdx
+    mov [warm_end], rax
     mov eax, [rsi + 4]
     cmp rax, [heap_ptr]
     jbe .no_module

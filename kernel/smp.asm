@@ -29,6 +29,8 @@ WAKE_VECTOR     equ 0x40
 SPURIOUS_VECTOR equ 0xFF
 IPI_WAKE        equ ICR_ALL_BUT_ME | WAKE_VECTOR
 SPINS_BEFORE_HLT equ 1 << 20
+WARM_CHUNK      equ 1 << 16
+PAGE_SIZE       equ 4096
 PIT_HZ          equ 1193182
 
 %define TR(x) (TRAMPOLINE + (x) - trampoline)
@@ -479,6 +481,11 @@ ap_entry64:
     mov rax, [job_gen]
     cmp rax, r15
     jne .run
+    cmp byte [warm_on], 0
+    je .pause
+    call warm_step
+    jnc .idle
+.pause:
     pause
     inc ebx
     cmp ebx, SPINS_BEFORE_HLT
@@ -507,6 +514,46 @@ ap_entry64:
     cli
     hlt
     jmp .park
+
+; Starts warming the model while the BSP waits for input: wakes sleeping
+; workers so they join in.
+warm_begin:
+    mov byte [warm_on], 1
+    mov rax, [warm_next]
+    cmp rax, [warm_end]
+    jae .done
+    cmp qword [sleepers], 0
+    je .done
+    mov esi, IPI_WAKE
+    jmp lapic_send
+.done:
+    ret
+
+; Reads one byte of every page in the next unclaimed chunk of the model, so
+; the hypervisor maps it before inference needs it. CF set when nothing was
+; left. Clobbers rax, rcx, rdx.
+warm_step:
+    mov rdx, [warm_end]
+    cmp [warm_next], rdx
+    jae .none
+    mov eax, WARM_CHUNK
+    lock xadd [warm_next], rax
+    cmp rax, rdx
+    jae .none
+    lea rcx, [rax + WARM_CHUNK]
+    cmp rcx, rdx
+    jbe .touch
+    mov rcx, rdx
+.touch:
+    mov dl, [rax]
+    add rax, PAGE_SIZE
+    cmp rax, rcx
+    jb .touch
+    clc
+    ret
+.none:
+    stc
+    ret
 
 ; rdi = job function, called as fn(worker, workers) on every worker.
 ; Returns when all of them are done.

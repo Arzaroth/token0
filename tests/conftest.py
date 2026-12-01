@@ -77,31 +77,35 @@ def boot_typed(
 ) -> subprocess.CompletedProcess[bytes]:
     """Boots, waits for the first prompt, then writes each piece after a pause."""
     cmd = qemu_cmd(append, initrd=initrd, memory=memory, smp=smp)
-    proc = subprocess.Popen(
-        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
-    )
     out = bytearray()
     prompted = threading.Event()
+    with subprocess.Popen(
+        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
+    ) as proc:
 
-    def read() -> None:
-        while chunk := os.read(proc.stdout.fileno(), 4096):
-            out.extend(chunk)
+        def read() -> None:
+            while chunk := os.read(proc.stdout.fileno(), 4096):
+                out.extend(chunk)
+                if b"\n> " in out:
+                    prompted.set()
+            prompted.set()
+
+        reader = threading.Thread(target=read)
+        reader.start()
+        try:
+            prompted.wait(timeout)
             if b"\n> " in out:
-                prompted.set()
-
-    reader = threading.Thread(target=read)
-    reader.start()
-    try:
-        prompted.wait(timeout)
-        for piece in pieces:
-            time.sleep(pause)
-            proc.stdin.write(piece)
-            proc.stdin.flush()
-        proc.stdin.close()
-        proc.wait(timeout)
-    finally:
-        proc.kill()
-        reader.join()
+                for piece in pieces:
+                    time.sleep(pause)
+                    proc.stdin.write(piece)
+                    proc.stdin.flush()
+            proc.stdin.close()
+            proc.wait(timeout)
+        except BrokenPipeError:
+            proc.wait(timeout)
+        finally:
+            proc.kill()
+            reader.join()
     return subprocess.CompletedProcess(cmd, proc.returncode, bytes(out), b"")
 
 

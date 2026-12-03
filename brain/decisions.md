@@ -37,7 +37,7 @@ UEFI machines have no VGA text mode, so the screen there is the GOP
 framebuffer. GRUB already boots the ISO under UEFI and passes the
 framebuffer through Multiboot, so the kernel only draws text into it: no
 PE/COFF image, no boot services, the same Multiboot entry everywhere. The
-header prefers EGA text, so BIOS boots keep VGA text. The font is token0's
+ISO's `grub.cfg` asks for text under BIOS, so BIOS boots keep VGA text. The font is token0's
 own, drawn as `0b` rows in `kernel/font.asm`: no third-party font, no
 generator, nothing outside the NASM source tree. The
 framebuffer is mapped write-combining through the PAT, since firmware MTRRs

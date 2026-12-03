@@ -4,6 +4,7 @@ DEBUG_EXIT_PORT equ 0xF4
 DEFAULT_GEN     equ 16
 
 kmain:
+    call multiboot2_adopt
     call console_init
     mov rsi, str_banner
     call puts

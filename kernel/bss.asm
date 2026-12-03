@@ -9,6 +9,11 @@ stack:      resb STACK_SIZE
 stack_top:
 mb_magic:   resd 1
 mb_info:    resd 1
+mb1_info:   resb MB1_INFO_SIZE
+mb1_module: resd 4
+            alignb 16
+mb_rsdp:    resb RSDP_V2_LEN
+mb1_mmap:   resb MB1_MMAP_MAX * MB1_MMAP_ENTRY
 cmdline:    resq 1
 prompt_text: resq 1
 cmdline_buf: resb CMDLINE_MAX

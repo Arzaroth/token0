@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 import pytest
-from conftest import ROOT, qemu_accel
+from conftest import KERNEL, ROOT, qemu_accel
 from test_kernel import reference_tokens
 
 TOOLS = ("grub-mkrescue", "xorriso", "mformat")
@@ -113,15 +113,22 @@ def screendump_and_quit(qemu: subprocess.Popen, monitor: Path, shot: Path) -> No
         qemu.wait(timeout=30)
 
 
+def test_kernel_is_multiboot_and_multiboot2(kernel):
+    for protocol in ("--is-x86-multiboot", "--is-x86-multiboot2"):
+        assert subprocess.run(["grub-file", protocol, KERNEL], check=False).returncode == 0
+
+
 def test_bios_boot(iso, tiny_model):
     stdout = boot_iso(iso, [])
     assert gens(stdout) == reference_tokens(tiny_model, [1, 2, 3], 3)
+    assert b"cpus: 2," in stdout
     assert b"screen: " not in stdout
 
 
 def test_uefi_boot(iso, tiny_model, tmp_path):
     stdout = boot_iso(iso, ovmf(tmp_path))
     assert gens(stdout) == reference_tokens(tiny_model, [1, 2, 3], 3)
+    assert b"cpus: 2," in stdout
     assert re.search(rb"screen: \d+x\d+ framebuffer", stdout)
 
 

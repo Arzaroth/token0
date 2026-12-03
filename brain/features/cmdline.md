@@ -1,6 +1,6 @@
 # Kernel command line
 
-The Multiboot command line (QEMU `-append`, GRUB's `multiboot` line) carries
+The Multiboot command line (QEMU `-append`, GRUB's `multiboot2` line) carries
 the kernel's options as words.
 
 | Option | Effect |

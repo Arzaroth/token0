@@ -15,12 +15,14 @@ worker.
    and every AP switches its own APIC to x2APIC too.
 2. It works out how many cores to expect (`expected_cpus`): the enabled
    local APIC and x2APIC entries of the ACPI MADT (`kernel/acpi.asm`: the
-   RSDP from the EBDA's first KiB or `0xE0000-0xFFFFF`, then the RSDT or
+   RSDP GRUB handed over through Multiboot2, else the one in the EBDA's
+   first KiB or `0xE0000-0xFFFFF`, then the RSDT or
    XSDT, every table checksummed and bounds-checked), capped at 64. As in
    Linux, x2APIC entries below ID `0xFF` are ignored when there are local
    APIC entries (some firmware lists those processors twice), and invalid
    IDs never count. Without
-   a MADT (GRUB under UEFI leaves no RSDP in low memory) it falls back to
+   a MADT (QEMU's `-kernel` under UEFI firmware, or a Multiboot 1 loader
+   there) it falls back to
    CPUID leaf 1's `EBX[23:16]`, trusted only when HTT is set and it is above
    1; that counts one package only.
 3. It starts PIT channel 2 as a running clock (`pit_start`, then

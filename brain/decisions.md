@@ -14,6 +14,16 @@ the header, so NASM emits one flat binary with `org 0x100000` and no linker
 step. QEMU refuses 64-bit ELF kernels on `-kernel`; the kludge avoids the
 ELF64 to ELF32 dance.
 
+## Both Multiboot headers, GRUB on Multiboot2 (2026-12-03)
+
+GRUB under UEFI leaves no RSDP in low memory and Multiboot 1 has no field
+for it, so the MADT was out of reach and the core count fell back to a
+timing rule that loses late vCPUs on a busy host. Multiboot2 hands over a
+copy of the RSDP, so GRUB now boots the kernel with `multiboot2`. QEMU's
+`-kernel`, which the tests and `token0 run` use, only speaks Multiboot 1,
+so the kernel keeps that header too and turns Multiboot2 information into
+the Multiboot1 layout at the top of `kmain`: one reader per field, not two.
+
 ## 64 GiB identity map on 2 MiB pages (2026-11-29)
 
 Every page is a 2 MiB page: weights are streamed sequentially and 4 KiB pages

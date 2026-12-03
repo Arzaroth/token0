@@ -7,8 +7,9 @@ QEMU's `-cdrom`.
 
 - **Inside**: GRUB (`grub-mkrescue` with the i386-pc and x86_64-efi
   platforms), `/boot/token0.bin`, the model as `/boot/model.t0`, and a
-  `grub.cfg` with no menu delay that loads the kernel with `multiboot`, the
-  model with `module`, and the OPTIONS as the kernel command line. GRUB's
+  `grub.cfg` with no menu delay that loads the kernel with `multiboot2`
+  (which also hands over the ACPI RSDP, so the MADT gives the core count
+  under UEFI too), the model with `module2`, and the OPTIONS as the kernel command line. GRUB's
   own console is on COM1 and the screen. Under UEFI the menu entry loads
   `efi_gop` and sets `gfxpayload=keep`, inside the entry since a top-level
   `set` does not reach it.

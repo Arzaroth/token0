@@ -4,7 +4,7 @@ How the pieces fit, from the loader down to the dot product.
 
 | Doc | Covers |
 |---|---|
-| [boot.md](boot.md) | Multiboot header, long mode, page tables, IDT, SIMD state |
+| [boot.md](boot.md) | Multiboot headers and info, long mode, page tables, IDT, SIMD state |
 | [console.md](console.md) | COM1, VGA text, framebuffer console, PS/2 keyboard, `isa-debug-exit` |
 | [memory.md](memory.md) | Module 0, the memory map, the bump allocator, panics |
 | [model-format.md](model-format.md) | The `.t0` file the converter writes and the kernel reads |

@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-03
+
 ### Fixed
 
 - Booted from the ISO under UEFI, the kernel waits for every core the ACPI

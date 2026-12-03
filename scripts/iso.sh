@@ -65,10 +65,12 @@ terminal_output serial console
 menuentry "token0" {
     if [ "\$grub_platform" = efi ]; then
         insmod efi_gop
-        set gfxpayload=keep
     fi
     multiboot2 /boot/token0.bin ${OPTIONS[*]}
     module2 /boot/model.t0
+    if [ "\$grub_platform" != efi ]; then
+        set gfxpayload=text
+    fi
     boot
 }
 CFG

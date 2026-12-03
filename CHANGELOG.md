@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Booted from the ISO under UEFI, the kernel waits for every core the ACPI
+  MADT lists, as under BIOS: GRUB now loads it through Multiboot2, which
+  hands over the RSDP that UEFI keeps out of low memory. Before, the count
+  came from CPUID and a busy host could still leave a core out. QEMU's
+  `-kernel` keeps booting it through Multiboot 1.
+
 ## [0.8.1] - 2026-12-01
 
 ### Fixed

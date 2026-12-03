@@ -6,7 +6,12 @@
    then the video request: EGA text preferred, no size, depth 32. The loader
    zeroes the BSS. GRUB reads the request as "text where the platform has
    it, a framebuffer otherwise"; QEMU's `-kernel` ignores it and prints
-   `multiboot knows VBE. we don't` on stderr.
+   `multiboot knows VBE. we don't` on stderr. A **Multiboot2 header**
+   follows it (magic `0xE85250D6`, 8-byte aligned): an address tag with the
+   same load, load-end and BSS-end addresses, an entry tag pointing at the
+   same `entry32`, and no framebuffer tag, so GRUB makes the same text or
+   framebuffer choice. QEMU's `-kernel` takes the first header, GRUB's
+   `multiboot2` the second.
 2. **32-bit entry** (`entry32`, `kernel/boot.asm`): saves the Multiboot magic
    and info pointer, builds the page tables in the BSS: one PML4 entry, one
    PDPT with 64 entries, 64 page directories of 2 MiB pages identity-mapping
@@ -21,6 +26,13 @@
    when the CPU has it, MXCSR default), `cpu_set_pat` (the reset PAT with
    entry 1 turned from write-through to write-combining; every core runs
    both), then the IDT and `kmain`. Before paging the BSP also clears CR0.CD and NW.
+5. **Multiboot2 info** (`multiboot2_adopt`, `kernel/multiboot2.asm`), the
+   first thing `kmain` does: when the magic is `0x36D76289` it walks the
+   tags and rewrites them into a Multiboot1-shaped block in the BSS
+   (command line, module 0, memory info, memory map with up to 256 entries,
+   framebuffer), then points `mb_info` at it and sets the Multiboot1 magic,
+   so every later reader sees one layout. The ACPI RSDP tag (the v2 one
+   when there is one) is copied to `mb_rsdp` for the [MADT](smp.md).
 
 ## Interrupt table
 

@@ -67,8 +67,9 @@ processing is much faster than token0's token-by-token prefill. Details in
 
 ## How it works
 
-- A Multiboot 1 loader (QEMU's `-kernel`, GRUB) loads the flat kernel at
-  1 MiB and the model file as module 0.
+- A Multiboot loader (QEMU's `-kernel` through Multiboot 1, GRUB through
+  Multiboot2) loads the flat kernel at 1 MiB and the model file as
+  module 0.
 - The kernel switches to long mode with identity-mapped 2 MiB pages, turns on
   SSE/AVX, and wakes every core with INIT-SIPI-SIPI.
 - Weights stay where the loader put them: Q8_0 matrices (int8 rows, f16 block

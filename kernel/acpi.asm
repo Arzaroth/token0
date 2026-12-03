@@ -140,8 +140,14 @@ sdt_valid:
     stc
     ret
 
-; Returns rax = the RSDP from the EBDA's first KiB or the BIOS area, or 0.
+; Returns rax = the RSDP the Multiboot2 loader handed over, else the one in
+; the EBDA's first KiB or the BIOS area, or 0.
 rsdp_find:
+    mov esi, mb_rsdp
+    lea edx, [rsi + 16]
+    call rsdp_scan
+    test rax, rax
+    jnz .done
     movzx esi, word [EBDA_SEG_PTR]
     shl esi, 4
     cmp esi, EBDA_LOW

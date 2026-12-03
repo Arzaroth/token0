@@ -67,8 +67,8 @@ menuentry "token0" {
         insmod efi_gop
         set gfxpayload=keep
     fi
-    multiboot /boot/token0.bin ${OPTIONS[*]}
-    module /boot/model.t0
+    multiboot2 /boot/token0.bin ${OPTIONS[*]}
+    module2 /boot/model.t0
     boot
 }
 CFG

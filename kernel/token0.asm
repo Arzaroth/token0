@@ -16,8 +16,10 @@ MB_VIDEO_DEPTH  equ 32
 MB_BOOT_MAGIC   equ 0x2BADB002
 MB2_MAGIC       equ 0xE85250D6
 MB2_ARCH_I386   equ 0
-MB2_TAG_ADDRESS equ 2
-MB2_TAG_ENTRY   equ 3
+MB2_HDR_ADDRESS equ 2
+MB2_HDR_ENTRY   equ 3
+MB2_HDR_FB      equ 5
+MB2_HDR_OPTIONAL equ 1
 
 default abs
 bits 32
@@ -40,15 +42,19 @@ mb2_header:
     dd MB2_ARCH_I386
     dd mb2_header_end - mb2_header
     dd 0x100000000 - (MB2_MAGIC + MB2_ARCH_I386 + (mb2_header_end - mb2_header))
-    dw MB2_TAG_ADDRESS, 0
+    dw MB2_HDR_ADDRESS, 0
     dd 24
     dd mb2_header
     dd KERNEL_BASE
     dd load_end
     dd bss_end
-    dw MB2_TAG_ENTRY, 0
+    dw MB2_HDR_ENTRY, 0
     dd 12
     dd entry32
+    dd 0
+    dw MB2_HDR_FB, MB2_HDR_OPTIONAL
+    dd 20
+    dd 0, 0, MB_VIDEO_DEPTH
     dd 0
     dw 0, 0
     dd 8

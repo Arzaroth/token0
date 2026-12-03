@@ -11,14 +11,17 @@ QEMU's `-cdrom`.
   (which also hands over the ACPI RSDP, so the MADT gives the core count
   under UEFI too), the model with `module2`, and the OPTIONS as the kernel command line. GRUB's
   own console is on COM1 and the screen. Under UEFI the menu entry loads
-  `efi_gop` and sets `gfxpayload=keep`, inside the entry since a top-level
-  `set` does not reach it.
+  `efi_gop` first; under BIOS it sets `gfxpayload=text` after the
+  `multiboot2` line, since that line turns the kernel's framebuffer request
+  into `gfxpayload` and a `set` before it is overwritten (a top-level `set`
+  does not reach the entry at all).
 - **Needs** `grub-mkrescue`, `xorriso` and `mformat` (Arch: `grub`,
   `libisoburn`, `mtools`; Debian and Ubuntu: `grub-pc-bin`,
   `grub-efi-amd64-bin`, `xorriso`, `mtools`).
 - **Under BIOS** the kernel gets VGA text mode, as with QEMU's `-kernel`.
-- **Under UEFI** there is no VGA text buffer: GRUB keeps the firmware's GOP
-  mode (the screen's native resolution, 1280x800 under OVMF) and passes it
+- **Under UEFI** there is no VGA text buffer: GRUB picks a GOP mode
+  through its `auto` choice (1280x800 under OVMF, as the firmware's own
+  mode; `keep` finds no active mode under Multiboot2) and passes it
   as a Multiboot framebuffer, where the kernel draws its own text console
   ([console](../architecture/console.md)). GRUB's `all_video` is not
   loaded: under QEMU its Bochs driver picks an 800x600 mode at 24 bpp,

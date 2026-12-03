@@ -9,9 +9,11 @@
    `multiboot knows VBE. we don't` on stderr. A **Multiboot2 header**
    follows it (magic `0xE85250D6`, 8-byte aligned): an address tag with the
    same load, load-end and BSS-end addresses, an entry tag pointing at the
-   same `entry32`, and no framebuffer tag, so GRUB makes the same text or
-   framebuffer choice. QEMU's `-kernel` takes the first header, GRUB's
-   `multiboot2` the second.
+   same `entry32`, and an optional framebuffer tag (any size, depth 32):
+   without it GRUB accepts only EGA text, which UEFI has not, and passes no
+   framebuffer. The tag makes GRUB pick a graphics mode, so the ISO's
+   `grub.cfg` asks for text under BIOS ([boot media](../features/boot-media.md)).
+   QEMU's `-kernel` takes the first header, GRUB's `multiboot2` the second.
 2. **32-bit entry** (`entry32`, `kernel/boot.asm`): saves the Multiboot magic
    and info pointer, builds the page tables in the BSS: one PML4 entry, one
    PDPT with 64 entries, 64 page directories of 2 MiB pages identity-mapping

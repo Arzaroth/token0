@@ -100,23 +100,15 @@ TOKEN0_MODEL=models/qwen3-0.6b.t0 mise run test   # when the branch touches infe
 
 ## 6. Merge
 
-The repo lives on Forgejo (`origin`), push-mirrored to GitHub where CI runs.
-Push the branch, wait for its CI run on the mirror, then fast-forward:
-
-```bash
-git push -u origin <branch>
-gh run watch -R Arzaroth/token0 "$(gh run list -R Arzaroth/token0 -b <branch> -L 1 --json databaseId --jq '.[0].databaseId')" --exit-status
-cd ~/repos/token0
-git merge --ff-only <branch>
-git push origin master
-git push origin --delete <branch>
-```
+Use the shared babysit-pr skill. Push only the topic branch to GitHub
+`origin` and open a ready PR against master. Check the current head, CI,
+reviews, feedback and approvals before merging through GitHub. Verify the
+merged commit. Forgejo pulls a read-only copy every eight hours.
 
 ## 7. Release
 
-Run the **release** skill. Pick the bump: **minor** for a new milestone or a
-user-visible feature, **patch** for fix-only. Stash any unrelated dirty files
-so the tree is clean, then restore them after.
+For an authorized release, run the **release** skill. Pick a minor bump for
+a new milestone or a user-visible feature and a patch for fixes.
 
 ## 8. Clean up
 
@@ -126,6 +118,6 @@ wt remove <branch>
 
 ## Done when
 
-The feature is on `master`, the brain reflects the change, the gate was green, a
-tag is pushed, and the worktree is gone. Report the version and a one-line
+The feature is on `master`, the brain reflects the change, the gate was green, any authorized
+release is verified, and the worktree is gone. Report the version and a one-line
 summary of what was fixed in review.

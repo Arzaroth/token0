@@ -11,7 +11,7 @@ hand.
 
 ## 1. Pre-flight
 
-- Working tree clean, on `master`, up to date with origin.
+- Use a clean release branch from GitHub `origin/master`.
 - Find the previous version: `git describe --tags --abbrev=0` (tags are
   `vX.Y.Z`; the first release has none, diff against the root commit).
 - Pick the next semver. While token0 is 0.x: minor for a milestone or a
@@ -26,7 +26,7 @@ hand.
   decision notes.
 - **brain/**: every shipped feature has its doc and index rows (the **brain**
   skill); no shipped subsystem is still marked `(Planned)`.
-- Commit the docs sweep as `[master] docs(release): ...`.
+- Commit the docs sweep as `[<branch>] docs(release): ...`.
 
 ## 3. Bump, gate, tag
 
@@ -37,20 +37,21 @@ uv lock
 # CHANGELOG: rename [Unreleased] to "## [$v] - $(date +%F)" and open a new empty [Unreleased]
 mise run check
 grep -a -o "token0 $v" build/token0.bin
-git commit -am "[master] chore(release): $v"
-git tag -a "v$v" -m "token0 $v"
-git push origin master --follow-tags
+git commit -am "[$(git branch --show-current)] chore(release): $v"
 ```
 
-If the gate fails, `git checkout -- pyproject.toml uv.lock CHANGELOG.md`, fix
-the cause, start again.
+Open the release PR with babysit-pr and merge it through GitHub after verification.
+Fetch master and verify the resulting version, notes and tree before tagging
+the merged commit. Build the release assets from that commit.
 
 ## 4. Publish
 
-Releases live on GitHub (the push mirror). Wait for the mirror to carry the tag
-(`gh api repos/Arzaroth/token0/git/refs/tags/v$v`), then:
+For an authorized release, push just the tag and verify it on GitHub.
 
 ```bash
+git tag -a "v$v" "${integrated_sha:?}" -m "token0 $v"
+git push origin "v$v"
+gh api "repos/Arzaroth/token0/git/refs/tags/v$v"
 cp build/token0.bin "build/token0-$v.bin"
 awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > build/notes.md
 for m in 0.6b 1.7b; do

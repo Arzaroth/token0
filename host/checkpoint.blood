@@ -1,0 +1,93 @@
+namespace token0
+
+priv fn config(raw: [u8]) -> Config fails { Invalid, std.json.Bad } {
+    let c = std.json.Cursor.new(raw)
+    if c.str_or("model_type","")? != "qwen3" { fail Invalid { message: "not a Qwen3 checkpoint" } }
+    if !c.bool_or("tie_word_embeddings",false)? { fail Invalid { message: "token0 needs tied embeddings" } }
+    let dim = c.field("hidden_size")?.as_u64()?
+    let heads = c.field("num_attention_heads")?.as_u64()?
+    Config {
+        layers: c.field("num_hidden_layers")?.as_u64()?, dim, heads,
+        kv: c.field("num_key_value_heads")?.as_u64()?,
+        hd: c.u64_or("head_dim",dim/std.num.max(heads,1u64))?,
+        hidden: c.field("intermediate_size")?.as_u64()?,
+        vocab: c.field("vocab_size")?.as_u64()?,
+        theta: c.field("rope_theta")?.as_f64()?, eps: c.field("rms_norm_eps")?.as_f64()?,
+    }
+}
+
+@derive(Copy)
+priv enum Dtype { BF16, F16, F32 }
+
+@derive(Copy)
+pub struct Tensor {
+    file: u64,
+    kind: Dtype,
+    offset: u64,
+    rows: u64,
+    cols: u64,
+}
+
+pub struct Checkpoint {
+    cfg: Config,
+    files: Vec<Vec<u8>>,
+    tensors: Map<str,Tensor>,
+}
+
+pub fn Checkpoint.add(mut ck: Checkpoint, move data: Vec<u8>) fails { Invalid, std.json.Bad } {
+    check_span(0,8,data.len())?
+    let size = std.bytes.load_u64_le(data,0)
+    check_span(8,size,data.len())?
+    let base = 8+size
+    let fields = std.json.Cursor.new(data[8..base])
+    while fields.next_field()? is .Some(field) {
+        let name = field.key_str()?
+        if name == "__metadata__" { continue }
+        let info = field.value
+        let dtype = info.field("dtype")?.as_str()?
+        let kind: Dtype = if dtype == "BF16" { .BF16 } else if dtype == "F16" { .F16 }
+            else if dtype == "F32" { .F32 } else { fail Invalid { message: "unsupported tensor dtype $dtype" } }
+        let shape = info.field("shape")?
+        let .Some(first) = shape.next_elem()? else { fail Invalid { message: "missing tensor shape" } }
+        let rows = first.as_u64()?
+        let cols = if shape.next_elem()? is .Some(col) { col.as_u64()? } else { 1u64 }
+        if shape.next_elem()?.is_some() { fail Invalid { message: "expected a vector or matrix" } }
+        let offsets = info.field("data_offsets")?
+        let start = offsets.index(0)?.as_u64()?
+        let end = offsets.index(1)?.as_u64()?
+        let width: u64 = if kind is .F32 { 4 } else { 2 }
+        if end > data.len()-base || start > end || rows == 0 || cols == 0 ||
+            rows > 16777216 || cols > 16777216 || end-start != rows*cols*width || ck.tensors.contains(name) {
+            fail Invalid { message: "invalid or duplicate tensor $name" }
+        }
+        ck.tensors.insert(name, Tensor { file: ck.files.len(), kind, offset: base+start, rows, cols })
+    }
+    ck.files.push(move data)
+}
+
+priv fn checkpoint(dir: str, ctx: u64) -> Checkpoint needs { std.sys.Fs } fails { Invalid, std.json.Bad, std.sys.IoError } {
+    let cfg = config(std.sys.Fs.read("$dir/config.json")?)?
+    cfg.validate(ctx)?
+    let ck = Checkpoint { cfg, files: [], tensors: Map.new() }
+    for file in std.sys.Fs.list(dir)? {
+        if file.name.ends_with(".safetensors") { ck.add(std.sys.Fs.read("$dir/${file.name}")?)? }
+    }
+    if ck.files.is_empty() { fail Invalid { message: "no .safetensors file in $dir" } }
+    ck
+}
+
+pub fn Checkpoint.tensor(ck: Checkpoint, name: str, rows: u64, cols: u64) -> Tensor fails { Invalid } {
+    let .Some(t) = ck.tensors.get_view(name) else { fail Invalid { message: "missing tensor $name" } }
+    if t.rows != rows || t.cols != cols { fail Invalid { message: "wrong shape for $name" } }
+    t
+}
+
+@inline(always)
+pub fn Tensor.read(t: Tensor, data: [u8], i: u64) -> f32 {
+    let at = t.offset+2*i
+    match t.kind {
+        .BF16 => std.f32.from_bits(std.bytes.load_u16_le(data,at).to_u32()<<16),
+        .F16 => half_at(data,at),
+        .F32 => float_at(data,t.offset+4*i),
+    }
+}

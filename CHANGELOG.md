@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Build the converter, tokenizer, reference, tiny checkpoint generator and
+  QEMU launcher as a native Blood CLI with `mise run build`. Use `build/token0`
+  in place of the Python entry point. The kernel and .t0 format are unchanged.
+- Tiny checkpoints use Blood's random generator. A fixed seed remains
+  repeatable but produces different weights from the Python generator.
+
+### Added
+
+- `reference --trace` prints generated token ids and winning logit bits
+  in the kernel's serial format.
+
 ## [0.8.2] - 2026-12-03
 
 ### Fixed

@@ -1,0 +1,120 @@
+namespace token0
+
+priv fn norm64(ck: Checkpoint, x: [f64], name: str) -> Vec<f64> fails { Invalid } {
+    let w = ck.tensor(name,x.len(),1)?
+    let sum = 0.0
+    for v in x { sum += v*v }
+    let scale = (sum/x.len().to_f64()+ck.cfg.eps).sqrt()
+    let out: Vec<f64> = Vec.with_capacity(x.len())
+    for i in 0..x.len() { out.push(x[i]/scale*w.read(ck.files[w.file],i).to_f64()) }
+    out
+}
+
+priv fn project64(ck: Checkpoint, x: [f64], name: str, rows: u64) -> Vec<f64> fails { Invalid } {
+    let w = ck.tensor(name,rows,x.len())?
+    let out: Vec<f64> = Vec.with_capacity(rows)
+    for r in 0..rows {
+        let sum = 0.0
+        for i in 0..x.len() { sum += x[i]*w.read(ck.files[w.file],r*x.len()+i).to_f64() }
+        out.push(sum)
+    }
+    out
+}
+
+priv fn rotate64(ck: Checkpoint, x: [f64], name: str, pos: u64) -> Vec<f64> fails { Invalid } {
+    let v = norm64(ck,x,name)?
+    let half = ck.cfg.hd/2
+    for i in 0..half {
+        let angle = pos.to_f64()*ck.cfg.theta.pow(-i.to_f64()/half.to_f64())
+        let a = v[i]
+        let b = v[i+half]
+        v[i] = a*angle.cos()-b*angle.sin()
+        v[i+half] = b*angle.cos()+a*angle.sin()
+    }
+    v
+}
+
+priv fn attend64(ck: Checkpoint, x: [f64], p: str, pos: u64, mut keys: Vec<f64>, mut values: Vec<f64>) -> Vec<f64> fails { Invalid } {
+    let c = ck.cfg
+    let d = c.hd
+    let q = project64(ck,x,"${p}q_proj.weight",c.heads*d)?
+    let k = project64(ck,x,"${p}k_proj.weight",c.kv*d)?
+    values.append_move(project64(ck,x,"${p}v_proj.weight",c.kv*d)?)
+    for h in 0..c.kv {
+        keys.append_move(rotate64(ck,k[h*d..(h+1)*d],"${p}k_norm.weight",pos)?)
+    }
+    let out = Vec.filled(c.heads*d,0.0f64)
+    for h in 0..c.heads {
+        let query = rotate64(ck,q[h*d..(h+1)*d],"${p}q_norm.weight",pos)?
+        let group = h/(c.heads/c.kv)
+        let scores = Vec.filled(pos+1,0.0f64)
+        for t in 0..(pos+1) {
+            let at = (t*c.kv+group)*d
+            let sum = 0.0
+            for i in 0..d { sum += query[i]*keys[at+i] }
+            scores[t] = sum/d.to_f64().sqrt()
+        }
+        let peak = scores[0]
+        for s in scores { peak = std.num.max(peak,s) }
+        let total = 0.0
+        for t in 0..(pos+1) {
+            scores[t] = (scores[t]-peak).exp()
+            total += scores[t]
+        }
+        for t in 0..(pos+1) {
+            let at = (t*c.kv+group)*d
+            for i in 0..d { out[h*d+i] += scores[t]/total*values[at+i] }
+        }
+    }
+    project64(ck,out,"${p}o_proj.weight",c.dim)?
+}
+
+priv fn exact_logits(ck: Checkpoint, ids: Vec<u64>) -> Vec<f64> fails { Invalid } {
+    let c = ck.cfg
+    let emb = ck.tensor("model.embed_tokens.weight",c.vocab,c.dim)?
+    let rows: Vec<Vec<f64>> = []
+    for id in ids {
+        let x: Vec<f64> = []
+        for i in 0..c.dim { x.push(emb.read(ck.files[emb.file],id*c.dim+i).to_f64()) }
+        rows.push(move x)
+    }
+    for l in 0..c.layers {
+        let p = "model.layers.$l."
+        let keys: Vec<f64> = []
+        let values: Vec<f64> = []
+        for pos in 0..ids.len() {
+            let h = norm64(ck,rows[pos],"${p}input_layernorm.weight")?
+            let a = attend64(ck,h,"${p}self_attn.",pos,mut keys,mut values)?
+            for i in 0..c.dim { rows[pos][i] += a[i] }
+            let ff = norm64(ck,rows[pos],"${p}post_attention_layernorm.weight")?
+            let g = project64(ck,ff,"${p}mlp.gate_proj.weight",c.hidden)?
+            let u = project64(ck,ff,"${p}mlp.up_proj.weight",c.hidden)?
+            for i in 0..c.hidden { g[i] = g[i]/(1.0+(-g[i]).exp())*u[i] }
+            let down = project64(ck,g,"${p}mlp.down_proj.weight",c.dim)?
+            for i in 0..c.dim { rows[pos][i] += down[i] }
+        }
+    }
+    let last = norm64(ck,rows[ids.len()-1],"model.norm.weight")?
+    project64(ck,last,"model.embed_tokens.weight",c.vocab)?
+}
+
+priv fn compare(dir: str, ids: Vec<u64>, logits: Vec<f32>) -> str needs { std.sys.Fs } fails { Invalid, std.json.Bad, std.sys.IoError } {
+    let ck = checkpoint(dir,ids.len())?
+    if ck.cfg.vocab != logits.len() { fail Invalid { message: "vocabulary size mismatch" } }
+    let exact = exact_logits(ck,ids)?
+    let xx = 0.0
+    let xy = 0.0
+    let yy = 0.0
+    let best: u64 = 0
+    for i in 0..exact.len() {
+        let x = exact[i]
+        let y = logits[i].to_f64()
+        if x > exact[best] { best = i }
+        xx += x*x
+        xy += x*y
+        yy += y*y
+    }
+    let cos = std.text.fmt_f64_fixed(xy/(xx*yy).sqrt(),6)
+    let same = if best == argmax(logits) { "True" } else { "False" }
+    "f32 cosine: $cos  same next token: $same\n"
+}

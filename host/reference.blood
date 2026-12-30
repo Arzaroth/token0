@@ -1,0 +1,125 @@
+namespace token0
+
+priv fn exp32(x: f32) -> f32 {
+    let v = std.num.clamp(x,-87.0f32,88.0f32)
+    let n = (v * 1.44269504088896341f32).round_ties_even()
+    let r = (v - n*0.693359375f32) - n*(-0.000212194440f32)
+    let p = 1.9875691500e-4f32
+    p = p*r + 1.3981999507e-3f32
+    p = p*r + 8.3334519073e-3f32
+    p = p*r + 4.1665795894e-2f32
+    p = p*r + 1.6666665459e-1f32
+    p = p*r + 5.0000001201e-1f32
+    let scale = std.f32.from_bits((n.to_i32()+127).to_u32()<<23)
+    (p*(r*r) + r + 1.0f32)*scale
+}
+
+priv fn normalize(m: Model, x: [f32], weights: u64) -> Vec<f32> {
+    let inv = 1.0f32/(dot(x,x)/x.len().to_f32()+m.cfg.eps.to_f32()).sqrt()
+    let out: Vec<f32> = Vec.with_capacity(x.len())
+    for i in 0..x.len() { out.push(x[i]*inv*float_at(m.data,weights+4*i)) }
+    out
+}
+
+priv fn rotated(m: Model, x: [f32], norm: u64, pos: u64) -> Vec<f32> {
+    let h = m.cfg.hd/2
+    let v = normalize(m,x,norm)
+    let base = m.offset(4)+pos*h*8
+    for i in 0..h {
+        let c = float_at(m.data,base+4*i)
+        let s = float_at(m.data,base+4*(h+i))
+        let a = v[i]
+        let b = v[h+i]
+        v[i] = a*c-b*s
+        v[h+i] = b*c+a*s
+    }
+    v
+}
+
+pub struct Cache {
+    keys: Vec<f16>,
+    values: Vec<f16>,
+    pos: u64,
+    capacity: u64,
+}
+
+pub fn Cache.new(c: Config, steps: u64) -> Cache {
+    let n = steps*c.layers*c.kv*c.hd
+    Cache { keys: Vec.filled(n,0.0f32.to_f16()), values: Vec.filled(n,0.0f32.to_f16()), pos: 0, capacity: steps }
+}
+
+priv fn attention(m: Model, layer: u64, qkv: Vec<f32>, mut cache: Cache) -> Vec<f32> {
+    let c = m.cfg
+    let hd = c.hd
+    let pos = cache.pos
+    let base = layer*c.kv*cache.capacity*hd
+    let scale = 1.0f32/hd.to_f32().sqrt()
+    for k in 0..c.kv {
+        let src = (c.heads+k)*hd
+        let key = rotated(m,qkv[src..src+hd],m.layer(layer,2),pos)
+        let off = base+(k*cache.capacity+pos)*hd
+        for i in 0..hd {
+            cache.keys[off+i] = key[i].to_f16()
+            cache.values[off+i] = qkv[src+c.kv*hd+i].to_f16()
+        }
+    }
+    let out = Vec.filled(c.heads*hd,0.0f32)
+    let scores = Vec.filled(pos+1,0.0f32)
+    for h in 0..c.heads {
+        let q = rotated(m,qkv[h*hd..(h+1)*hd],m.layer(layer,1),pos)
+        let off = base+(h/(c.heads/c.kv))*cache.capacity*hd
+        let peak = -3.4028234e38f32
+        for t in 0..(pos+1) {
+            let lanes: [f32;8] = [0.0;8]
+            for i in 0..hd { lanes[i%8] += q[i]*cache.keys[off+t*hd+i].to_f32() }
+            let score = sum8(lanes)*scale
+            scores[t] = score
+            peak = std.num.max(peak,score)
+        }
+        let total = 0.0f32
+        for t in 0..(pos+1) {
+            scores[t] = exp32(scores[t]-peak)
+            total += scores[t]
+        }
+        let inv = 1.0f32/total
+        for t in 0..(pos+1) {
+            let weight = scores[t]*inv
+            for i in 0..hd { out[h*hd+i] += weight*cache.values[off+t*hd+i].to_f32() }
+        }
+    }
+    out
+}
+
+pub fn Model.step(m: Model, token: u64, mut cache: Cache, logits: bool) -> Vec<f32> {
+    let c = m.cfg
+    let x = Vec.filled(c.dim,0.0f32)
+    let start = m.offset(5)+token*c.dim
+    let scales = m.offset(6)+token*c.dim/16
+    for i in 0..c.dim {
+        x[i] = m.data[start+i].to_i8().to_f32()*half_at(m.data,scales+2*(i/32))
+    }
+    for l in 0..c.layers {
+        let nx = normalize(m,x,m.layer(l,0))
+        let qkv = matvec(m,m.layer(l,4),m.layer(l,5),(c.heads+2*c.kv)*c.hd,nx)
+        let heads = attention(m,l,qkv,mut cache)
+        let att = matvec(m,m.layer(l,6),m.layer(l,7),c.dim,heads)
+        for i in 0..c.dim { x[i] += att[i] }
+        let ff = normalize(m,x,m.layer(l,3))
+        let gu = matvec(m,m.layer(l,8),m.layer(l,9),2*c.hidden,ff)
+        for i in 0..c.hidden {
+            let g = gu[i]
+            gu[i] = (g/(1.0f32+exp32(-g)))*gu[i+c.hidden]
+        }
+        let down = matvec(m,m.layer(l,10),m.layer(l,11),c.dim,gu[0..c.hidden])
+        for i in 0..c.dim { x[i] += down[i] }
+    }
+    cache.pos += 1
+    if !logits { return [] }
+    matvec(m,m.offset(5),m.offset(6),c.vocab,normalize(m,x,m.offset(7)))
+}
+
+priv fn argmax(v: Vec<f32>) -> u64 {
+    let best: u64 = 0
+    for i in 1..v.len() { if v[i] > v[best] { best = i } }
+    best
+}

@@ -1,0 +1,81 @@
+namespace token0
+
+priv fn sum8(v: [f32; 8]) -> f32 {
+    ((v[0]+v[4])+(v[2]+v[6])) + ((v[1]+v[5])+(v[3]+v[7]))
+}
+
+priv fn dot(a: [f32], b: [f32]) -> f32 {
+    let v: [f32; 8] = [0.0; 8]
+    for i in 0..a.len() { v[i%8] += a[i]*b[i] }
+    sum8(v)
+}
+
+priv fn rounded(value: f32, inv: f32) -> i8 {
+    std.f32.round_ties_even(std.num.clamp(value*inv,-127.0f32,127.0f32)).to_i8()
+}
+
+priv fn magnitude(x: [f32]) -> f32 {
+    let peak = 0.0f32
+    for v in x { peak = std.num.max(peak,v.abs()) }
+    peak / 127.0f32
+}
+
+priv struct Activation {
+    bytes: Vec<i8>,
+    scales: Vec<f32>,
+    correction: Vec<simd<i32, 8>>,
+}
+
+priv fn quantize(x: [f32]) -> Activation {
+    let a = Activation { bytes: Vec.with_capacity(x.len()), scales: [], correction: [] }
+    for j in 0..(x.len()/32) {
+        let block = x[j*32..j*32+32]
+        let scale = magnitude(block)
+        a.scales.push(scale)
+        let inv = if scale == 0.0 { 0.0f32 } else { 1.0f32/scale }
+        for v in block { a.bytes.push(rounded(v,inv)) }
+        let t = std.simd.i8x32.load_slice(a.bytes,j*32)
+        a.correction.push(std.simd.i8x32.sdot(std.simd.i32x8.splat(0),std.simd.i8x32.splat(-128),t))
+    }
+    a
+}
+
+@inline(always)
+priv fn term(q: [u8], d: [u8], a: Activation, j: u64) -> simd<f32,8> {
+    let w = std.simd.u8x32.load_slice(q,32*j) ^ std.simd.u8x32.splat(128)
+    let t = std.simd.i8x32.load_slice(a.bytes,j*32)
+    let p = std.simd.u8x32.usdot(a.correction[j],w,t)
+    let scale = std.simd.f32x8.splat(half_at(d,2*j) * a.scales[j])
+    std.simd.f32x8.mul(std.simd.i32x8.to_f32(p),scale)
+}
+
+@overflow(wrap)
+priv fn project(q: [u8], d: [u8], a: Activation, mut y: Vec<f32>, n: u64) {
+    for row in 0..y.len() {
+        let weights = q[row*n*32..(row+1)*n*32]
+        let scales = d[row*n*2..(row+1)*n*2]
+        let v0 = std.simd.f32x8.splat(0.0)
+        let v1 = v0
+        let v2 = v0
+        let v3 = v0
+        let j: u64 = 0
+        while j < n {
+            v0 = std.simd.f32x8.add(v0,term(weights,scales,a,j))
+            v1 = std.simd.f32x8.add(v1,term(weights,scales,a,j+1))
+            v2 = std.simd.f32x8.add(v2,term(weights,scales,a,j+2))
+            v3 = std.simd.f32x8.add(v3,term(weights,scales,a,j+3))
+            j += 4
+        }
+        let total = std.simd.f32x8.add(std.simd.f32x8.add(v0,v1),std.simd.f32x8.add(v2,v3))
+        y[row] = sum8(std.simd.f32x8.to_array(total))
+    }
+}
+
+priv fn matvec(m: Model, q: u64, d: u64, rows: u64, x: [f32]) -> Vec<f32> {
+    let a = quantize(x)
+    let y = Vec.filled(rows,0.0f32)
+    let w = m.data[q..q+rows*x.len()]
+    let s = m.data[d..d+rows*x.len()/16]
+    project(w,s,a,mut y,x.len()/32)
+    y
+}

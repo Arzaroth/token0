@@ -1,0 +1,29 @@
+{
+  "brain/architecture/boot.md": [
+    "kernel/boot.asm",
+    "kernel/multiboot2.asm"
+  ],
+  "brain/architecture/model-format.md": [
+    "kernel/model.asm",
+    "host/model.blood",
+    "host/convert.blood",
+    "tests/oracle/token0/modelfile.py"
+  ],
+  "brain/architecture/inference.md": [
+    "kernel/math.asm",
+    "host/quant.blood",
+    "host/reference.blood",
+    "kernel/forward.asm",
+    "tests/oracle/token0/reference.py"
+  ],
+  "brain/architecture/smp.md": [
+    "kernel/smp.asm"
+  ],
+  "brain/features/host-tools.md": [
+    "host/*.blood"
+  ],
+  "brain/architecture/testing.md": [
+    "tests/*.py",
+    "scripts/coverage.sh"
+  ]
+}

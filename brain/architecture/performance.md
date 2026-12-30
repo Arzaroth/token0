@@ -33,7 +33,7 @@ is bound by compute instead.
 - **Batched prefill**: a prompt goes through in blocks of 16 tokens (8 on
   AVX2), each weight block loaded once and dotted against every token of the
   block, with the bits of the single-token path
-  ([inference](inference.md), [decisions](../decisions.md)). The VNNI loop
+  ([inference](inference.md), [decisions](../decisions/README.md)). The VNNI loop
   biases the activations to unsigned once per matmul rather than fixing
   signs per token, and computes a block's 16 scales with one `vmulps`.
 
@@ -193,7 +193,7 @@ Memory-bound from two threads (about 58 GB/s).
 
 ## Sources
 
-- `kernel/math.asm` (`attend`, the matmul loops), `kernel/forward.asm` (KV
-  store, `job_attend`, `prefill`), `kernel/main.asm` (`run_bench`,
-  `simd_select`), `kernel/boot.asm` (`cpu_enable_simd`), `kernel/smp.asm`
-  (`warm_step`), `kernel/chat.asm` (`chat_idle`)
+- [kernel/math.asm](../../kernel/math.asm) (`attend`, the matmul loops), [kernel/forward.asm](../../kernel/forward.asm) (KV
+  store, `job_attend`, `prefill`), [kernel/main.asm](../../kernel/main.asm) (`run_bench`,
+  `simd_select`), [kernel/boot.asm](../../kernel/boot.asm) (`cpu_enable_simd`), [kernel/smp.asm](../../kernel/smp.asm)
+  (`warm_step`), [kernel/chat.asm](../../kernel/chat.asm) (`chat_idle`)

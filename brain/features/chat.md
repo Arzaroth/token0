@@ -61,5 +61,5 @@ The capital of France is **Paris**.
 
 ## Sources
 
-- `kernel/chat.asm`, `kernel/keyboard.asm`, `kernel/tokenizer.asm`,
-  `tests/test_chat.py`, `tests/test_bpe.py`
+- [kernel/chat.asm](../../kernel/chat.asm), [kernel/keyboard.asm](../../kernel/keyboard.asm), [kernel/tokenizer.asm](../../kernel/tokenizer.asm),
+  [tests/test_chat.py](../../tests/test_chat.py), [tests/test_bpe.py](../../tests/test_bpe.py)

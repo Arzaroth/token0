@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from conftest import KERNEL, boot
+from conftest import KERNEL, boot, cli
 
 from token0 import modelfile
 from token0.reference import Reference
@@ -45,7 +45,11 @@ def reference_tokens(model: modelfile.Model, tokens: list[int], n: int):
     ],
 )
 def test_kernel_matches_the_reference_bit_for_bit(kernel, tiny_model, tiny_model_path, prompt):
-    assert kernel_tokens(tiny_model_path, prompt, 12) == reference_tokens(tiny_model, prompt, 12)
+    expected = reference_tokens(tiny_model, prompt, 12)
+    ids = ",".join(map(str, prompt))
+    trace = cli("reference", tiny_model_path, "--tokens", ids, "-n", "12", "--trace")
+    assert [(int(t), int(bits, 16)) for t, bits in GEN.findall(trace.encode())] == expected
+    assert kernel_tokens(tiny_model_path, prompt, 12) == expected
 
 
 def test_model_summary_is_printed(kernel, tiny_model_path):
@@ -106,6 +110,9 @@ def test_qwen3_matches_the_reference():
     prompt = [151644, 872, 198, *user, 151645, 198, 151644, 77091, 198]
     got = kernel_tokens(path, prompt, 3, memory="4G")
     assert got == reference_tokens(model, prompt, 3)
+    ids = ",".join(map(str, prompt))
+    trace = cli("reference", path, "--tokens", ids, "-n", "3", "--trace")
+    assert [(int(t), int(bits, 16)) for t, bits in GEN.findall(trace.encode())] == got
 
 
 def test_prompt_words_are_not_options(kernel, tiny_model_path):

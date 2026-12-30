@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+uv run ruff format --check tests
+uv run ruff check tests
+shellcheck scripts/*.sh .repo/lint .repo/test
+(cd host && blood check && blood lint)
+mise run build

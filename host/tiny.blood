@@ -1,0 +1,130 @@
+namespace token0
+
+priv const CORPUS: str = "The quick brown fox jumps over the lazy dog. A model that boots on bare\nmetal has no operating system underneath it: the kernel sets up long mode, maps\nmemory with large pages, wakes every core and streams the weights through the\nvector units. It's small, it's fast, and they'll say we're mad to have written\nit in assembly. Numbers like 42, 1024 and 3.14159 are split digit by digit!\nWhat is the capital of France? Paris is the capital of France.\n    Indented lines, tabs\tand\r\nnewlines\n\nmatter to the tokenizer too.\n"
+priv const TINY_CONFIG: str = "{\"architectures\": [\"Qwen3ForCausalLM\"], \"model_type\": \"qwen3\", \"num_hidden_layers\": 2, \"hidden_size\": 256, \"num_attention_heads\": 4, \"num_key_value_heads\": 2, \"head_dim\": 64, \"intermediate_size\": 512, \"vocab_size\": VOCAB, \"rope_theta\": 10000.0, \"rms_norm_eps\": 1e-06, \"tie_word_embeddings\": true, \"torch_dtype\": \"bfloat16\"}"
+
+priv fn train() -> (Vec<str>, Vec<Vec<str>>) {
+    let corpus = CORPUS
+    let tokens = alphabet()
+    let raw: Vec<str> = []
+    for i in 0..256 { raw.push(std.text.from_scalar(i.to_u32())) }
+    let ids: Vec<u64> = []
+    let start: u64 = 0
+    while start < corpus.len() {
+        let end = piece(corpus,start)
+        for i in start..end { ids.push(corpus.byte(i).to_u64()) }
+        ids.push(512)
+        start = end
+    }
+    let merges: Vec<Vec<str>> = []
+    while tokens.len() < 507 {
+        let counts: Map<u64,u64> = Map.new()
+        let best: u64 = 0
+        let a: u64 = 0
+        let b: u64 = 0
+        for i in 1..ids.len() {
+            let l = ids[i-1]
+            let r = ids[i]
+            if l == 512 || r == 512 { continue }
+            let key = l*512+r
+            let count = (counts.get(key) ?? 0)+1
+            counts.insert(key,count)
+            if count > best || (count == best && (raw[l] > raw[a] || (l == a && raw[r] > raw[b]))) {
+                best = count
+                a = l
+                b = r
+            }
+        }
+        if best == 0 { break }
+        let id = tokens.len()
+        merges.push([tokens[a].clone(),tokens[b].clone()])
+        tokens.push("${tokens[a]}${tokens[b]}")
+        raw.push("${raw[a]}${raw[b]}")
+        let dst: u64 = 0
+        let src: u64 = 0
+        while src < ids.len() {
+            if ids[src] == a && ids[src+1] == b {
+                ids[dst] = id
+                src += 2
+            } else {
+                ids[dst] = ids[src]
+                src += 1
+            }
+            dst += 1
+        }
+        ids.truncate(dst)
+    }
+    (tokens,merges)
+}
+
+priv fn tiny_tokenizer(tokens: Vec<str>, merges: Vec<Vec<str>>) -> str {
+    let added: Vec<str> = []
+    let names = specials()
+    for i in 0..names.len() {
+        let id = tokens.len()+i
+        let key = std.json.encode(names[i])
+        added.push("{\"id\":$id,\"content\":$key,\"single_word\":false,\"lstrip\":false,\"rstrip\":false,\"normalized\":false,\"special\":true}")
+    }
+    let entries: Vec<str> = []
+    for i in 0..tokens.len() { entries.push("${std.json.encode(tokens[i])}:$i") }
+    let vocab = std.text.join(entries,",")
+    let extras = std.text.join(added,",")
+    let pairs = std.json.encode(merges)
+    let decoder = "{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"trim_offsets\":false,\"use_regex\":false}"
+    let pre = "{\"type\":\"Sequence\",\"pretokenizers\":[{\"type\":\"Split\",\"pattern\":{\"Regex\":\"(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\\\r\\\\n\\\\p{L}\\\\p{N}]?\\\\p{L}+|\\\\p{N}| ?[^\\\\s\\\\p{L}\\\\p{N}]+[\\\\r\\\\n]*|\\\\s*[\\\\r\\\\n]+|\\\\s+(?!\\\\S)|\\\\s+\"},\"behavior\":\"Isolated\",\"invert\":false},{\"type\":\"ByteLevel\",\"add_prefix_space\":false,\"trim_offsets\":false,\"use_regex\":false}]}"
+    "{\"version\":\"1.0\",\"added_tokens\":[$extras],\"pre_tokenizer\":$pre,\"decoder\":$decoder,\"model\":{\"type\":\"BPE\",\"vocab\":{$vocab},\"merges\":$pairs}}"
+}
+
+priv struct Sample {
+    rng: std.rand.Rng,
+    header: Vec<str>,
+    bytes: std.bytes.Bytes,
+}
+
+priv fn Sample.tensor(mut s: Sample, name: str, rows: u64, cols: u64) {
+    let begin = s.bytes.len()
+    let norm = cols == 1
+    let scale = if norm { 0.1 } else if name == "model.embed_tokens.weight" { 0.05 } else { 1.0/cols.to_f64().sqrt() }
+    let center = if norm { 1.0f64 } else { 0.0f64 }
+    for _ in 0..(rows*cols) {
+        let bits = (center+scale*s.rng.normal()).to_f32().to_bits().to_u64()
+        let rounded_bits = (bits+32767+((bits>>16)&1))>>16
+        s.bytes.push_u16_le(rounded_bits.to_u16())
+    }
+    let end = s.bytes.len()
+    let dims = if norm { "[$rows]" } else { "[$rows,$cols]" }
+    s.header.push("\"$name\":{\"dtype\":\"BF16\",\"shape\":$dims,\"data_offsets\":[$begin,$end]}")
+}
+
+priv fn tiny(dir: str, seed: u64) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    let vocab = train()
+    let size = vocab.0.len()+5
+    std.sys.write_text("$dir/tokenizer.json",tiny_tokenizer(vocab.0,vocab.1))?
+    std.sys.write_text("$dir/config.json",TINY_CONFIG.replace("VOCAB","$size"))?
+    let s = Sample { rng: std.rand.seeded(seed), header: [], bytes: std.bytes.Bytes.new() }
+    s.tensor("model.embed_tokens.weight",size,256)
+    for i in 0..2 {
+        let p = "model.layers.$i."
+        s.tensor("${p}input_layernorm.weight",256,1)
+        s.tensor("${p}self_attn.q_proj.weight",256,256)
+        s.tensor("${p}self_attn.k_proj.weight",128,256)
+        s.tensor("${p}self_attn.v_proj.weight",128,256)
+        s.tensor("${p}self_attn.o_proj.weight",256,256)
+        s.tensor("${p}self_attn.q_norm.weight",64,1)
+        s.tensor("${p}self_attn.k_norm.weight",64,1)
+        s.tensor("${p}post_attention_layernorm.weight",256,1)
+        s.tensor("${p}mlp.gate_proj.weight",512,256)
+        s.tensor("${p}mlp.up_proj.weight",512,256)
+        s.tensor("${p}mlp.down_proj.weight",256,512)
+    }
+    s.tensor("model.norm.weight",256,1)
+    let fields = std.text.join(s.header,",")
+    let header = "{$fields}"
+    while header.len()%8 != 0 { header.push(" ") }
+    let out = std.bytes.Bytes.new()
+    out.push_u64_le(header.len())
+    out.push_str(header)
+    out.push_bytes(s.bytes.view_of())
+    std.sys.Fs.write("$dir/model.safetensors",std.bytes.Bytes.into_vec(move out))?
+}

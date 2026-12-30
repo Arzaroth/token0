@@ -67,5 +67,5 @@ power-on is SeaBIOS and QEMU loading the 616 MiB module.
 
 ## Sources
 
-- `kernel/token0.asm`, `kernel/boot.asm`, `kernel/main.asm`, `kernel/cmdline.asm`,
-  `kernel/bss.asm`
+- [kernel/token0.asm](../../kernel/token0.asm), [kernel/boot.asm](../../kernel/boot.asm), [kernel/main.asm](../../kernel/main.asm), [kernel/cmdline.asm](../../kernel/cmdline.asm),
+  [kernel/bss.asm](../../kernel/bss.asm)

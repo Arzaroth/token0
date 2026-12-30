@@ -53,7 +53,7 @@ worker.
    (id + 1) is not below `n_workers` halts for good.
 
 Cores are found by broadcast INIT-SIPI alone; the MADT only says how many
-to wait for ([decisions](../decisions.md)). On a loaded host a vCPU can
+to wait for ([decisions](../decisions/README.md)). On a loaded host a vCPU can
 first run 5-20 ms after the STARTUP, which is why a known count is waited
 for in full rather than trusting a quiet spell.
 
@@ -106,5 +106,5 @@ The boot line reports the TSC (which starts at reset) and the TSC since
 
 ## Sources
 
-- `kernel/smp.asm`, `kernel/acpi.asm`, `kernel/boot.asm`, `kernel/math.asm`,
-  `kernel/forward.asm`, `tests/test_smp.py`
+- [kernel/smp.asm](../../kernel/smp.asm), [kernel/acpi.asm](../../kernel/acpi.asm), [kernel/boot.asm](../../kernel/boot.asm), [kernel/math.asm](../../kernel/math.asm),
+  [kernel/forward.asm](../../kernel/forward.asm), [tests/test_smp.py](../../tests/test_smp.py)

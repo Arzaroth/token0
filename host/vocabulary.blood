@@ -1,0 +1,106 @@
+namespace token0
+
+priv fn specials() -> Vec<str> {
+    ["<|endoftext|>","<|im_start|>","<|im_end|>","<think>","</think>"]
+}
+
+priv fn alphabet() -> Vec<str> {
+    let labels: Vec<str> = []
+    let extra: u64 = 256
+    for b in 0..256 {
+        let c = b
+        if b < 33 || (b > 126 && b < 161) || b == 173 {
+            c = extra
+            extra += 1
+        }
+        labels.push(std.text.from_scalar(c.to_u32()))
+    }
+    labels
+}
+
+priv fn id_for(ids: Map<str,u64>, key: str) -> u64 fails { Invalid } {
+    let .Some(id) = ids.get_view(key) else { fail Invalid { message: "missing token $key" } }
+    id
+}
+
+priv fn merges_table(mut out: std.bytes.Bytes, model: std.json.Cursor, ids: Map<str,u64>) fails { Invalid, std.json.Bad } {
+    let merges = model.field("merges")?
+    let entries: Vec<(u64,u64,u64)> = []
+    while merges.next_elem()? is .Some(pair) {
+        let left = ""
+        let right = ""
+        if pair.kind()? is .Str {
+            let parts = pair.as_str()?.split(" ")
+            if parts.len() != 2 { fail Invalid { message: "bad BPE pair" } }
+            left = parts[0].clone()
+            right = parts[1].clone()
+        } else {
+            left = pair.index(0)?.as_str()?
+            right = pair.index(1)?.as_str()?
+        }
+        entries.push((id_for(ids,left)?,id_for(ids,right)?,id_for(ids,"$left$right")?))
+    }
+    let bits: u64 = 10
+    while (1u64<<bits) < 2*entries.len() { bits += 1 }
+    out.put_u32_le(56,bits.to_u32())
+    let base = mark(mut out,88,0)
+    let slots = 1u64<<bits
+    out.resize(base+16*slots,255)
+    for i in 0..entries.len() {
+        let pair = entries[i]
+        let j = merge_hash(pair.0,pair.1,bits)
+        while word(out.view_of(),base+16*j) != 0xffffffff { j = (j+1)%slots }
+        let at = base+16*j
+        out.put_u32_le(at,pair.0.to_u32())
+        out.put_u32_le(at+4,pair.1.to_u32())
+        out.put_u32_le(at+8,i.to_u32())
+        out.put_u32_le(at+12,pair.2.to_u32())
+    }
+}
+
+priv fn vocabulary(mut out: std.bytes.Bytes, raw: [u8], n: u64) fails { Invalid, std.json.Bad } {
+    let root = std.json.Cursor.new(raw)
+    let model = root.field("model")?
+    if model.field("type")?.as_str()? != "BPE" { fail Invalid { message: "unsupported tokenizer model" } }
+    let chars = alphabet()
+    let reverse = Vec.filled(324,256u64)
+    for i in 0..256 { reverse[std.text.scalar_at(chars[i],0).to_u64()] = i }
+    let ids: Map<str,u64> = Map.new()
+    let entries = Vec.filled(n,Vec.new<u8>())
+    let vocab = model.field("vocab")?
+    while vocab.next_field()? is .Some(field) {
+        let key = field.key_str()?
+        let id = field.value.as_u64()?
+        if id >= n { fail Invalid { message: "vocabulary id out of range" } }
+        let bytes: Vec<u8> = []
+        for c in key.chars() {
+            if c >= 324 || reverse[c.to_u64()] > 255 { fail Invalid { message: "invalid byte alphabet" } }
+            bytes.push(reverse[c.to_u64()].to_u8())
+        }
+        entries[id] = move bytes
+        ids.insert(key,id)
+    }
+    let added = root.field("added_tokens")?
+    let sp: Map<str,u64> = Map.new()
+    while added.next_elem()? is .Some(item) {
+        let id = item.field("id")?.as_u64()?
+        if id >= n { fail Invalid { message: "special token out of range" } }
+        let value = item.field("content")?.as_str()?
+        entries[id] = std.bytes.of_str(value)
+        sp.insert(value,id)
+    }
+    let names = specials()
+    for i in 0..5 { out.put_u32_le(152+4*i,id_for(sp,names[i])?.to_u32()) }
+    let index = mark(mut out,64,0)
+    out.resize(index+n*8,0)
+    let base = mark(mut out,72,0)
+    for i in 0..n {
+        let start = out.len()-base
+        out.put_u32_le(index+i*8,start.to_u32())
+        out.put_u32_le(index+i*8+4,entries[i].len().to_u32())
+        out.push_bytes(entries[i])
+    }
+    let _ = mark(mut out,80,0)
+    for key in chars { out.push_u32_le(id_for(ids,key)?.to_u32()) }
+    merges_table(mut out,model,ids)?
+}

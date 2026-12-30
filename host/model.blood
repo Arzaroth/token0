@@ -1,0 +1,93 @@
+namespace token0
+
+pub struct Invalid { message: str }
+
+pub struct Config {
+    layers: u64,
+    dim: u64,
+    heads: u64,
+    kv: u64,
+    hd: u64,
+    hidden: u64,
+    vocab: u64,
+    theta: f64,
+    eps: f64,
+}
+
+pub fn Config.validate(c: Config, ctx: u64) fails { Invalid } {
+    if c.layers == 0 || c.layers > 1024 || c.dim == 0 || c.dim > 65536 || c.hidden == 0 || c.hidden > 262144 ||
+       c.hd == 0 || c.hd > 1024 || c.hd % 16 != 0 || c.heads == 0 || c.heads > 1024 ||
+       c.kv == 0 || c.heads % c.kv != 0 || c.vocab < 256 || c.vocab > 16777216 ||
+       c.dim % 128 != 0 || c.hidden % 128 != 0 || c.heads*c.hd % 128 != 0 ||
+       ctx == 0 || ctx > 1048576 || !c.theta.to_f32().is_finite() || !(c.theta.to_f32() > 0.0f32) ||
+       !c.eps.to_f32().is_finite() || !(c.eps.to_f32() > 0.0f32) {
+        fail Invalid { message: "unsupported Qwen3 dimensions" }
+    }
+}
+
+pub struct Model {
+    data: Vec<u8>,
+    cfg: Config,
+    ctx: u64,
+    bits: u64,
+}
+
+@inline(always)
+priv fn word(data: [u8], at: u64) -> u64 { std.bytes.load_u32_le(data, at).to_u64() }
+
+@inline(always)
+priv fn float_at(data: [u8], at: u64) -> f32 { std.f32.from_bits(std.bytes.load_u32_le(data, at)) }
+
+@inline(always)
+priv fn half_at(data: [u8], at: u64) -> f32 { std.f16.from_bits(std.bytes.load_u16_le(data, at)).to_f32() }
+
+pub fn Model.offset(m: Model, field: u64) -> u64 {
+    std.bytes.load_u64_le(m.data, 64+8*field)
+}
+
+pub fn Model.layer(m: Model, layer: u64, field: u64) -> u64 {
+    m.offset(8) + layer*m.offset(9) + std.bytes.load_u64_le(m.data, 176+8*field)
+}
+
+pub fn Model.special(m: Model, i: u64) -> u64 { word(m.data,152+4*i) }
+
+priv fn check_span(start: u64, size: u64, end: u64) fails { Invalid } {
+    if start > end || size > end-start { fail Invalid { message: "model offset out of range" } }
+}
+
+pub fn Model.validate(m: Model) fails { Invalid } {
+    let c = m.cfg
+    c.validate(m.ctx)?
+    let end = m.data.len()
+    if m.bits > 30 || m.bits < 10 || m.offset(10) != end { fail Invalid { message: "bad model length or merge table" } }
+    let sizes = [c.vocab*8, 0, 1024, 16u64<<m.bits, m.ctx*c.hd*4, c.vocab*c.dim, c.vocab*c.dim/16, c.dim*4]
+    for i in 0..8 { check_span(m.offset(i), sizes[i], end)? }
+    let stride = m.offset(9)
+    if stride > end { fail Invalid { message: "bad layer stride" } }
+    check_span(m.offset(8),stride*c.layers,end)?
+    let qkv = (c.heads+2*c.kv)*c.hd*c.dim
+    let o = c.heads*c.hd*c.dim
+    let down = c.dim*c.hidden
+    let fields = [c.dim*4,c.hd*4,c.hd*4,c.dim*4,qkv,qkv/16,o,o/16,down*2,down/8,down,down/16]
+    for i in 0..12 { check_span(std.bytes.load_u64_le(m.data,176+8*i),fields[i],stride)? }
+    for i in 0..5 {
+        if m.special(i) >= c.vocab { fail Invalid { message: "bad special token" } }
+    }
+}
+
+priv fn read_model(path: str) -> Model needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let d = std.sys.Fs.read(path)?
+    if d.len() < 4096 || std.bytes.load_u64_le(d,0) != 0x304e454b4f54 || word(d,8) != 1 || word(d,12) != 4096 {
+        fail Invalid { message: "not a token0 model file (version 1)" }
+    }
+    let cfg = Config {
+        layers: word(d,16), dim: word(d,20), heads: word(d,24), kv: word(d,28),
+        hd: word(d,32), hidden: word(d,36), vocab: word(d,40),
+        theta: float_at(d,48).to_f64(), eps: float_at(d,52).to_f64(),
+    }
+    let ctx = word(d,44)
+    let bits = word(d,56)
+    let model = Model { data: move d, cfg, ctx, bits }
+    model.validate()?
+    model
+}

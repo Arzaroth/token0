@@ -9,7 +9,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | Stack, toolchain, tasks | [stack.md](stack.md) |
 | How the pieces fit | [architecture/index.md](architecture/index.md) |
 | What the user can do | [features/index.md](features/index.md) |
-| Why it is shaped this way | [decisions.md](decisions.md) |
+| Why it is shaped this way | [decisions/README.md](decisions/README.md) |
 | Vocabulary | [glossary.md](glossary.md) |
 
 ## Find by question
@@ -31,7 +31,7 @@ source of truth: when a doc disagrees with it, fix the doc.
 | Which command line options exist? | [features/cmdline.md](features/cmdline.md) |
 | What can I type in the chat? | [features/chat.md](features/chat.md) |
 | How do I boot it on a real machine? | [features/boot-media.md](features/boot-media.md) |
-| Why a flat binary and not an ELF? | [decisions.md](decisions.md) |
+| Why a flat binary and not an ELF? | [decisions/README.md](decisions/README.md) |
 | What is a "module", a "block", a "turn"? | [glossary.md](glossary.md) |
 
 ## Feature catalog

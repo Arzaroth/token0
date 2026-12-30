@@ -25,4 +25,4 @@ comparison with `token0 reference`.
 
 ## Sources
 
-- `kernel/main.asm`, `kernel/cmdline.asm`, `kernel/model.asm`, `kernel/chat.asm`
+- [kernel/main.asm](../../kernel/main.asm), [kernel/cmdline.asm](../../kernel/cmdline.asm), [kernel/model.asm](../../kernel/model.asm), [kernel/chat.asm](../../kernel/chat.asm)

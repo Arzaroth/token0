@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a token0 release, the whole shebang - docs sweep (CHANGELOG, README, ROADMAP ticks, brain), version bump in pyproject.toml, gate, commit, annotated tag, push, then a GitHub release carrying the kernel binary. Use when the user says "cut a release", "release", or "the whole release shebang".
+description: Cut a token0 release, the whole shebang - docs sweep (CHANGELOG, README, ROADMAP ticks, brain), version bump in pyproject.toml and host/main.blood, gate, commit, annotated tag, push, then a GitHub release carrying the kernel binary. Use when the user says "cut a release", "release", or "the whole release shebang".
 ---
 
 # Release shebang
@@ -33,11 +33,12 @@ hand.
 ```bash
 v=<x.y.z>
 sed -i "s/^version = \".*\"/version = \"$v\"/" pyproject.toml
+sed -i "s/^priv const VERSION: str = \".*\"/priv const VERSION: str = \"$v\"/" host/main.blood
 uv lock
 # CHANGELOG: rename [Unreleased] to "## [$v] - $(date +%F)" and open a new empty [Unreleased]
 mise run check
 grep -a -o "token0 $v" build/token0.bin
-git commit -am "[$(git branch --show-current)] chore(release): $v"
+git commit -am "[$(git branch --show-current)] chore(release): $v" -m "Decision: DEC-20261230-36a7db"
 ```
 
 Open the release PR with babysit-pr and merge it through GitHub after verification.

@@ -5,28 +5,30 @@
   linker: `org 0x100000`, code and data in `.text`, zeroed state in `.bss`.
   Built with `-Werror` (minus the section-crossing relocation warnings a flat
   binary with a `.bss` always raises).
-- **Host tools**: Python 3.14, uv, numpy. Package `token0` in `src/token0`,
-  command `token0`.
+- **Host tools** use Blood and Clang to compile `host/` into `build/token0`.
+- **Test oracle** uses NumPy in `tests/oracle/token0`. uv reads `.python-version`
+  to provision Python independently of the baseline scanner.
 - **Emulator**: `qemu-system-x86_64` from the system, KVM when available.
 
 ## Tasks
 
 | Task | Does |
 |---|---|
-| `mise run build` | `build/token0.bin`, version taken from `pyproject.toml` |
-| `mise run test` | build, then pytest (host tools and QEMU boot tests) |
+| `mise run build` | `build/token0` and `build/token0.bin` |
+| `mise run test` | build, then Blood tests and pytest (host tools and QEMU boot tests) |
 | `mise run fmt` | ruff format and fixes |
-| `mise run coverage` | line coverage of `src/token0` (`scripts/coverage.sh`) |
+| `mise run coverage` | kcov for Blood and pytest-cov for NumPy (`scripts/coverage.sh`) |
 | `mise run iso MODEL.t0` | `build/token0.iso`, a bootable BIOS + UEFI image (`scripts/iso.sh`) |
-| `mise run check` | the gate: format, lint, shellcheck, build, tests at the floor |
+| `mise run check` | repository checks, formatting, lint and build |
+| `mise run gate` | committed branch checks including tests and coverage |
 
 ## CI
 
 `.github/workflows/ci.yml` on GitHub Actions (`ubuntu-latest`): installs the
 mise toolchain, QEMU, GRUB for BIOS and UEFI, xorriso, mtools and OVMF,
-opens `/dev/kvm` to the runner user, runs `mise run check`.
+opens `/dev/kvm` to the runner user, builds kcov and runs `mise run check` and `.repo/test`.
 
 ## Sources
 
-- `mise.toml`, `pyproject.toml`, `.github/workflows/ci.yml`,
-  `scripts/coverage.sh`
+- [mise.toml](../mise.toml), [pyproject.toml](../pyproject.toml), [.python-version](../.python-version), [.github/workflows/ci.yml](../.github/workflows/ci.yml),
+  [scripts/coverage.sh](../scripts/coverage.sh)

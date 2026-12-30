@@ -69,5 +69,5 @@ preserve every register.
 
 ## Sources
 
-- `kernel/serial.asm`, `kernel/console.asm`, `kernel/framebuffer.asm`, `kernel/font.asm`,
-  `kernel/keyboard.asm`, `kernel/main.asm`
+- [kernel/serial.asm](../../kernel/serial.asm), [kernel/console.asm](../../kernel/console.asm), [kernel/framebuffer.asm](../../kernel/framebuffer.asm), [kernel/font.asm](../../kernel/font.asm),
+  [kernel/keyboard.asm](../../kernel/keyboard.asm), [kernel/main.asm](../../kernel/main.asm)

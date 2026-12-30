@@ -6,10 +6,11 @@ import struct
 import numpy as np
 import pytest
 from conftest import cli, qemu_accel
+from tokenizers import Tokenizer
+
 from token0 import __version__, bpe, hf
 from token0.convert import convert
 from token0.reference import F32Reference, Reference
-from tokenizers import Tokenizer
 
 
 def test_version_and_help():

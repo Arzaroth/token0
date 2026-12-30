@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from conftest import KERNEL, boot, cli
+
 from token0 import modelfile
 from token0.reference import Reference
 

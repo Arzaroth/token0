@@ -41,5 +41,20 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Build kcov
+        working-directory: ${{ runner.temp }}
+        run: |
+          sudo apt-get install -yq --no-install-recommends cmake libcurl4-openssl-dev libdw-dev \
+            libelf-dev zlib1g-dev libssl-dev libiberty-dev binutils-dev
+          curl -fsSL --retry 2 https://codeload.github.com/SimonKagstrom/kcov/tar.gz/a39874f938ce13f7a65f253120d1ec946b349ffe -o kcov.tgz
+          echo 'dac01569171979477b500924be264d2a1bc649dae6010536228cbb319344d516  kcov.tgz' | sha256sum -c
+          mkdir kcov
+          tar -C kcov --strip-components=1 -xzf kcov.tgz
+          cmake -S kcov -B out -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build out -j 4
+          sudo cmake --install out
+
       - name: Gate
-        run: mise run check
+        run: |
+          mise run check
+          mise exec -- .repo/test

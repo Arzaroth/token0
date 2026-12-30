@@ -1,5 +1,7 @@
 import os
+import shutil
 import subprocess
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -8,6 +10,25 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 KERNEL = ROOT / "build" / "token0.bin"
+
+
+def cli(*args, status=0, **kwargs):
+    prefix = []
+    if coverage := os.environ.get("TOKEN0_COVERAGE_DIR"):
+        prefix = [
+            shutil.which("kcov") or "kcov",
+            "--collect-only",
+            f"--include-path={ROOT}/host/",
+            tempfile.mkdtemp(prefix="run-", dir=coverage),
+        ]
+    proc = subprocess.run(
+        [*prefix, ROOT / ("build/measured" if coverage else "build/token0"), *args],
+        capture_output=True,
+        timeout=60,
+        **kwargs,
+    )
+    assert proc.returncode == status, (args, proc.stdout, proc.stderr)
+    return (proc.stderr if status else proc.stdout).decode()
 
 
 def qemu_accel() -> list[str]:
@@ -130,7 +151,10 @@ def tiny_model_path(tiny_dir, tmp_path_factory) -> Path:
     from token0.convert import convert
 
     path = tmp_path_factory.mktemp("t0") / "tiny.t0"
-    convert(tiny_dir, path, max_ctx=128)
+    expected = path.with_suffix(".expected")
+    convert(tiny_dir, expected, max_ctx=128)
+    cli("convert", tiny_dir, "-o", path, "--ctx", "128")
+    assert path.read_bytes() == expected.read_bytes()
     return path
 
 

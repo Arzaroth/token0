@@ -1,25 +1,23 @@
 # Host tools
 
-The `token0` command (`tests/oracle/token0/cli.py`).
+`mise run host` compiles the Blood package in `host/` into `build/token0`.
+The CLI reads files directly. The Python package in `tests/oracle` is used
+only by tests.
 
-| Command | Does |
+| Command | Behaviour |
 |---|---|
-| `token0 convert DIR -o FILE [--ctx N]` | Hugging Face Qwen3 checkpoint (config.json, tokenizer.json, BF16 safetensors) to a `.t0` file; `--ctx` sets the RoPE table length (4096) |
-| `token0 tiny DIR [--seed N]` | a random Qwen3-shaped checkpoint (2 layers, dim 256, about 490 tokens trained on a built-in corpus) in the same Hugging Face layout |
-| `token0 encode FILE --prompt TEXT` | token ids of the chat prompt (`--raw` without the template, `--think` with thinking on) |
-| `token0 run FILE [WORDS...]` | boot `build/token0.bin` under QEMU with the model as module 0 and the words as the kernel command line: KVM and `-cpu host` when available, `-m 2G`, every host core (`--smp`), serial on the terminal with the QEMU monitor on `Ctrl-A c` (`--vga` also opens the screen) |
-| `token0 reference FILE --prompt TEXT \| --tokens IDS [-n N]` | greedy generation with the numpy reference; `--tokens` feeds ids as they are and does not stop at `<\|im_end\|>`; `--f32 DIR` also prints the cosine between the quantised and float64 next-token logits |
+| `convert DIR -o FILE [--ctx N]` | Convert a tied-embedding Qwen3 checkpoint to a version 1 `.t0`. The directory contains config.json, tokenizer.json and one or more BF16, F16 or F32 safetensors files. The RoPE table defaults to 4096 positions. |
+| `tiny DIR [--seed N]` | Write a two-layer checkpoint with a 256-wide hidden state and a BPE vocabulary trained on a built-in corpus. The same seed reproduces the weights within this Blood version. |
+| `encode FILE --prompt TEXT` | Print chat prompt ids. Use `--raw` for text alone or `--think` to leave thinking enabled. |
+| `reference FILE --prompt TEXT [-n N]` | Generate greedily. `--tokens IDS` instead feeds literal ids without stopping on special tokens. `--trace` prints each winning id and its float32 bits. `--f32 DIR` compares the first logits with a float64 forward pass over the original checkpoint. |
+| `run FILE [WORDS...]` | Replace the CLI process with QEMU. Use KVM and the host CPU if accessible, otherwise TCG and `-cpu max`. Defaults to `build/token0.bin`, 2 GiB and all available cores. `--vga` enables the display. |
 
-Errors (missing file, bad header, wrong checkpoint) print `token0: <reason>`
-and exit 1.
-
-Qwen3-0.6B converts in about 10 s to a 646 MB file, Qwen3-1.7B (two
-safetensors shards) in about a minute to 1.84 GB; both match the reference
-bit for bit. The reference is slow
-(about 5 s per token on the real model, mostly the LM head); it exists to be
-exact, not fast.
+The converter stores the loaded shards and assembled output in memory together.
+Allow space for both. The reference loads the model and allocates a half-precision
+KV cache for the requested prompt and generation. Input errors exit with status
+1 and command usage errors with status 2. QEMU returns the guest debug-exit status.
 
 ## Sources
 
-- [tests/oracle/token0/cli.py](../../tests/oracle/token0/cli.py), [tests/oracle/token0/convert.py](../../tests/oracle/token0/convert.py), [tests/oracle/token0/tiny.py](../../tests/oracle/token0/tiny.py),
-  [tests/oracle/token0/reference.py](../../tests/oracle/token0/reference.py)
+- [CLI](../../host/main.blood), [conversion](../../host/convert.blood), [checkpoint reader](../../host/checkpoint.blood), [tiny checkpoint](../../host/tiny.blood)
+- [tokenizer](../../host/bpe.blood), [reference](../../host/reference.blood), [comparison](../../host/compare.blood), [CLI tests](../../tests/test_cli.py)

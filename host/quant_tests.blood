@@ -1,0 +1,35 @@
+namespace token0
+
+test "mixed signs retain every signed byte product" {
+    let x = Vec.filled(128,0.0f32)
+    let w = Vec.filled(128,0u8)
+    let scales: Vec<u8> = []
+    let expected = 0.0f32
+    for j in 0..4 {
+        scales.push(0)
+        scales.push(60)
+        for k in 0..32 {
+            let i = j*32+k
+            let a = if k%2 == 0 { -127.0f32 } else { 127.0f32 }
+            let b = if k%3 == 0 { -127i8 } else { 126i8 }
+            x[i] = a
+            w[i] = b.to_u8()
+            expected += a*b.to_f32()
+        }
+    }
+    let y = Vec.filled(1,0.0f32)
+    project(w,scales,quantize(x),mut y,4)
+    assert y[0] == expected
+}
+
+test "activation quantization handles zeros and ties" {
+    let x = Vec.filled(64,0.0f32)
+    x[32] = 127.0f32
+    x[33] = -3.5f32
+    x[34] = 2.5f32
+    let a = quantize(x)
+    assert a.scales[0] == 0.0f32
+    assert a.bytes[0] == 0i8
+    assert a.bytes[33] == -4i8
+    assert a.bytes[34] == 2i8
+}

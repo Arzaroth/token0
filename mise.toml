@@ -34,9 +34,13 @@ nasm -f bin -Werror -w-reloc-abs-dword -w-reloc-abs-qword -I kernel/ -D"VERSION=
 '''
 
 [tasks.test]
-description = "Python unit tests and the QEMU boot tests"
+description = "Blood and oracle unit tests and QEMU boot tests"
 depends = ["build"]
-run = "uv run pytest"
+run = ["mise run blood-test", "uv run pytest"]
+
+[tasks.blood-test]
+description = "Native arithmetic tests"
+run = 'cd host && BLOOD_CC="$(mise which clang)" BLOOD_CPU="${BLOOD_CPU:-native}" blood test --release'
 
 [tasks.iso]
 description = "Bootable BIOS + UEFI ISO with a model: mise run iso MODEL.t0 [-- options]"

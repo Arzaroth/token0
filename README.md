@@ -89,8 +89,9 @@ More in [brain/BRAIN.md](brain/BRAIN.md).
 
 ## Development
 
-[mise](https://mise.jdx.dev) pins Blood, Clang and NASM, plus Python and uv
-for the independent test oracle. Install QEMU (`qemu-system-x86_64`) for
+[mise](https://mise.jdx.dev) pins Blood, Clang, NASM and uv.
+For the independent test oracle, uv installs the Python version in
+`.python-version`. Install QEMU (`qemu-system-x86_64`) for
 boot tests and kcov for coverage. The ISO tests also use GRUB, xorriso,
 mtools and OVMF.
 

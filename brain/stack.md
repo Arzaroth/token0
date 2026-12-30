@@ -6,7 +6,8 @@
   Built with `-Werror` (minus the section-crossing relocation warnings a flat
   binary with a `.bss` always raises).
 - **Host tools** use Blood and Clang to compile `host/` into `build/token0`.
-- **Test oracle** uses Python 3.14, uv and NumPy in `tests/oracle/token0`.
+- **Test oracle** uses NumPy in `tests/oracle/token0`. uv reads `.python-version`
+  to provision Python independently of the baseline scanner.
 - **Emulator**: `qemu-system-x86_64` from the system, KVM when available.
 
 ## Tasks
@@ -29,5 +30,5 @@ opens `/dev/kvm` to the runner user, builds kcov and runs `mise run check` and `
 
 ## Sources
 
-- [mise.toml](../mise.toml), [pyproject.toml](../pyproject.toml), [.github/workflows/ci.yml](../.github/workflows/ci.yml),
+- [mise.toml](../mise.toml), [pyproject.toml](../pyproject.toml), [.python-version](../.python-version), [.github/workflows/ci.yml](../.github/workflows/ci.yml),
   [scripts/coverage.sh](../scripts/coverage.sh)

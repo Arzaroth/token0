@@ -2,7 +2,6 @@
 "github:anomalyco/blood" = "0.0.28"
 "conda:clang" = "22.1.8"
 "conda:nasm" = "2.16.03"
-python = "3.14.10"
 uv = "0.13.10"
 shellcheck = "0.11.0"
 

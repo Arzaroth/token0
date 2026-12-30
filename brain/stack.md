@@ -28,5 +28,5 @@ opens `/dev/kvm` to the runner user, runs `mise run check`.
 
 ## Sources
 
-- `mise.toml`, `pyproject.toml`, `.github/workflows/ci.yml`,
-  `scripts/coverage.sh`
+- [mise.toml](../mise.toml), [pyproject.toml](../pyproject.toml), [.github/workflows/ci.yml](../.github/workflows/ci.yml),
+  [scripts/coverage.sh](../scripts/coverage.sh)

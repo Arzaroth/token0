@@ -49,5 +49,5 @@ each). The embedding (`vocab x dim`) is also the LM head.
 
 ## Sources
 
-- `src/token0/modelfile.py`, `src/token0/quant.py`, `src/token0/convert.py`,
-  `src/token0/bpe.py`
+- [src/token0/modelfile.py](../../src/token0/modelfile.py), [src/token0/quant.py](../../src/token0/quant.py), [src/token0/convert.py](../../src/token0/convert.py),
+  [src/token0/bpe.py](../../src/token0/bpe.py)

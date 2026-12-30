@@ -21,5 +21,5 @@ exact, not fast.
 
 ## Sources
 
-- `src/token0/cli.py`, `src/token0/convert.py`, `src/token0/tiny.py`,
-  `src/token0/reference.py`
+- [src/token0/cli.py](../../src/token0/cli.py), [src/token0/convert.py](../../src/token0/convert.py), [src/token0/tiny.py](../../src/token0/tiny.py),
+  [src/token0/reference.py](../../src/token0/reference.py)

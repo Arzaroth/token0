@@ -37,7 +37,7 @@ uv lock
 # CHANGELOG: rename [Unreleased] to "## [$v] - $(date +%F)" and open a new empty [Unreleased]
 mise run check
 grep -a -o "token0 $v" build/token0.bin
-git commit -am "[$(git branch --show-current)] chore(release): $v"
+git commit -am "[$(git branch --show-current)] chore(release): $v" -m "Decision: DEC-20261230-36a7db"
 ```
 
 Open the release PR with babysit-pr and merge it through GitHub after verification.

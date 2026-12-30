@@ -30,4 +30,4 @@ positions, so 2 GiB of RAM is comfortable.
 
 ## Sources
 
-- `kernel/memory.asm`, `kernel/model.asm`
+- [kernel/memory.asm](../../kernel/memory.asm), [kernel/model.asm](../../kernel/model.asm)

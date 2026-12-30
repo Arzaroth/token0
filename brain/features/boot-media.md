@@ -44,4 +44,4 @@ cell against `kernel/font.asm`. The tests skip where the tools are missing
 
 ## Sources
 
-- `scripts/iso.sh`, `mise.toml`, `tests/test_iso.py`
+- [scripts/iso.sh](../../scripts/iso.sh), [mise.toml](../../mise.toml), [tests/test_iso.py](../../tests/test_iso.py)

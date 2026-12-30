@@ -1,0 +1,25 @@
+{
+  "brain/architecture/boot.md": [
+    "kernel/boot.asm",
+    "kernel/multiboot2.asm"
+  ],
+  "brain/architecture/model-format.md": [
+    "kernel/model.asm",
+    "src/token0/modelfile.py"
+  ],
+  "brain/architecture/inference.md": [
+    "kernel/math.asm",
+    "kernel/forward.asm",
+    "src/token0/reference.py"
+  ],
+  "brain/architecture/smp.md": [
+    "kernel/smp.asm"
+  ],
+  "brain/features/host-tools.md": [
+    "src/token0/cli.py"
+  ],
+  "brain/architecture/testing.md": [
+    "tests/*.py",
+    "scripts/coverage.sh"
+  ]
+}

@@ -55,4 +55,4 @@ The kernel is not measured yet ([TODO.md](../../TODO.md)).
 
 ## Sources
 
-- `tests/`, `scripts/coverage.sh`, `mise.toml`
+- [tests/](../../tests/), [scripts/coverage.sh](../../scripts/coverage.sh), [mise.toml](../../mise.toml)

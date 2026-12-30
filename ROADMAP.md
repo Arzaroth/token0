@@ -3,7 +3,7 @@
 The agreed backlog, in delivery order, with the decisions taken on each item so
 they are not lost. How things work lives in [brain/](brain/BRAIN.md); the
 vocabulary is in [brain/glossary.md](brain/glossary.md) and the reasoning
-behind the shape in [brain/decisions.md](brain/decisions.md). Deferred chores
+behind the shape in [brain/decisions/README.md](brain/decisions/README.md). Deferred chores
 that are not features go in [TODO.md](TODO.md).
 
 The target: a kernel that boots in under 100 ms into a multi-turn Qwen3-0.6B

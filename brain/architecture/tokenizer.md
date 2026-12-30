@@ -54,5 +54,5 @@ same sequence in `chat_turn`, encoding `user\n` and the message as one text
 
 ## Sources
 
-- `kernel/tokenizer.asm`, `kernel/chat.asm`, `src/token0/bpe.py`,
-  `tests/test_bpe.py`, `tests/test_chat.py`
+- [kernel/tokenizer.asm](../../kernel/tokenizer.asm), [kernel/chat.asm](../../kernel/chat.asm), [src/token0/bpe.py](../../src/token0/bpe.py),
+  [tests/test_bpe.py](../../tests/test_bpe.py), [tests/test_chat.py](../../tests/test_chat.py)

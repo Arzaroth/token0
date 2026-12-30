@@ -97,5 +97,5 @@ is causal and each token gets the same bits as fed alone.
 
 ## Sources
 
-- `kernel/forward.asm`, `kernel/math.asm`, `kernel/model.asm`
-- `src/token0/reference.py`, `src/token0/quant.py`, `tests/test_kernel.py`
+- [kernel/forward.asm](../../kernel/forward.asm), [kernel/math.asm](../../kernel/math.asm), [kernel/model.asm](../../kernel/model.asm)
+- [src/token0/reference.py](../../src/token0/reference.py), [src/token0/quant.py](../../src/token0/quant.py), [tests/test_kernel.py](../../tests/test_kernel.py)

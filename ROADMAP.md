@@ -99,12 +99,84 @@ in NASM.
       8x16 font, scaled on large screens, write-combining).
 - [ ] Tested on real hardware.
 
-## Later
+## M7 - Chat
 
-- Sampling: temperature, top-k, top-p with a seeded xorshift.
-- Larger Qwen3 dense models (1.7B, 4B) through the same format.
+- [ ] Sampling: temperature, top-k, top-p with a seeded xorshift, `seed=`
+      on the command line (RDRAND or the TSC otherwise), `/retry` to
+      regenerate the last reply. The reference draws from the same generator
+      in the same f32 softmax order, so a seeded run stays token-exact; top-p
+      breaks ties the same way in both. Qwen3 warns that greedy decoding in
+      thinking mode loops, so `/think` is the case this fixes.
+- [ ] `/undo` drops the last turn through the existing cache rollback;
+      `system=TEXT` and `/system` set a system message; arrow keys and line
+      history on PS/2 (the `0xE0` prefix is skipped today) and on COM1 (ANSI
+      escapes), without breaking the prefill while typing.
+- [ ] A full context drops the oldest turns, keeping the system message, and
+      re-prefills the rest in blocks instead of asking for `/clear`. Decided
+      ahead: re-prefill rather than re-rotating cached keys, whose f16
+      rounding the reference would have to mirror.
+- [ ] Unicode-correct pre-tokenisation: `token0 convert` writes a compact
+      code point class table (letter, number, other) into the `.t0` file
+      (format version bump), the kernel decodes UTF-8 and looks it up;
+      checked against Hugging Face on a multilingual corpus.
+
+## M8 - Past the bandwidth ceiling
+
+- [ ] Prompt-lookup speculative decoding: draft the next tokens from n-gram
+      matches in the context, verify them in one batched pass, keep the
+      longest prefix the model agrees with, roll back the rest. Batched
+      passes give the same bits as token by token, so output is unchanged.
+      Needs a batched LM head (prefill computes no logits today). With
+      sampling, a draft is accepted only when the seeded draw picks it.
+      Open: the acceptance rate on free chat, as opposed to code or quoting.
+- [ ] The heap spans every available region, above the PCI hole and 4 GiB
+      (from TODO.md), so larger models and contexts fit.
+- [ ] 4-bit weights (Q4_0-like, about 4.5 bits a weight) as a second weight
+      type, embedding and LM head possibly kept Q8_0: about 350 MiB read per
+      token instead of 616, so roughly 1.7x decode at saturation. Format
+      version bump, AVX2 and VNNI dot products, quality measured against f32
+      as for Q8_0.
+- [ ] Larger Qwen3 dense models (1.7B, 4B) through the same format; both
+      have tied embeddings, as `token0 convert` requires.
+
+## M9 - GPU
+
+Decided: the first target is NVIDIA Ada, an RTX 4080 SUPER (AD103, 16 GB
+GDDR6X, about 736 GB/s, so decode bandwidth goes up roughly tenfold, and
+models far past 0.6B fit in VRAM). The integrated Radeon 610M shares system
+RAM and gains nothing over the CPU. NVIDIA firmware (GSP-RM, booter, FWSEC)
+is supplied by the user as Multiboot modules, like the model, and never sits
+in this repository. The CPU path stays, and stays the fallback.
+
+- [ ] PCI enumeration (ECAM from the ACPI MCFG), BAR mapping above 4 GiB,
+      reading the GPU's identity.
+- [ ] Bring-up through GSP: run the booter and FWSEC, start GSP-RM from the
+      firmware module, then drive it over its RPC message queues to get
+      memory, a channel and a compute context. Nouveau's r535 GSP code
+      (MIT) is the map, with nvdriver (MIT, Rust; Linux and Windows
+      drivers, GSP-RM booted under VFIO on an RTX 5090, Ada not yet run
+      on hardware) as a second one; mirror their sequence, not their code.
+- [ ] Weights and KV cache copied into VRAM, work submitted on a channel,
+      completion polled (no interrupts, as everywhere else).
+- [ ] Compute kernels for the forward pass, with the same accumulation order
+      and no fused multiply-add, so GPU logits are bit-identical to the
+      reference and to the CPU path.
+- [ ] Tests: a VFIO passthrough rig for the boot tests on the GPU, opt-in
+      like `TOKEN0_MODEL`; CI keeps testing the CPU path.
+
+Open:
+
+- How the GPU code is written. Ada's machine code (SASS) is undocumented and
+  PTX needs NVIDIA's compiler at run time. Either a host-side SASS assembler
+  in `host/` built from community encodings and checked with
+  `nvdisasm`, which keeps the GPU code hand-written assembly, or cubins
+  produced by `ptxas` and loaded as a module, which brings in compiler
+  output and NVIDIA's toolchain.
+- Passing the 4080 SUPER through to a VM takes it away from the host for as
+  long as the VM runs, including any screen it drives.
+- GSP-RM's interface changes between firmware versions: pin one version and
+  refuse any other, as the kernel does with `.t0` versions.
 
 ## Not planned
 
-- GPUs, networking, a filesystem, user space: the machine exists to run the
-  model.
+- Networking, a filesystem, user space: the machine exists to run the model.

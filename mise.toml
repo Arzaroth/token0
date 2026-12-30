@@ -6,6 +6,7 @@ uv = "0.13.10"
 shellcheck = "0.11.0"
 
 [env]
+BLOOD_CC = "{{config_root}}/scripts/blood-cc.sh"
 _.python.venv = { path = ".venv", create = false }
 
 [tasks.build]
@@ -14,12 +15,12 @@ depends = ["kernel", "host"]
 
 [tasks.host]
 description = "Compile the Blood CLI into build/token0"
-sources = ["host/*.blood", "mise.toml"]
+sources = ["host/*.blood", "scripts/blood-cc.sh", "mise.toml"]
 outputs = ["build/token0"]
 run = """
 mkdir -p build
 cd host
-BLOOD_CC="$(mise which clang)" BLOOD_CPU="${BLOOD_CPU:-native}" blood build --release --symbols -o ../build/token0
+BLOOD_CPU="${BLOOD_CPU:-native}" blood build --release --symbols -o ../build/token0
 """
 
 [tasks.kernel]
@@ -39,7 +40,7 @@ run = ["mise run blood-test", "uv run pytest"]
 
 [tasks.blood-test]
 description = "Native arithmetic tests"
-run = 'cd host && BLOOD_CC="$(mise which clang)" BLOOD_CPU="${BLOOD_CPU:-native}" blood test --release'
+run = 'cd host && BLOOD_CPU="${BLOOD_CPU:-native}" blood test --release'
 
 [tasks.iso]
 description = "Bootable BIOS + UEFI ISO with a model: mise run iso MODEL.t0 [-- options]"

@@ -55,7 +55,7 @@ fi
 mkdir -p build
 (
   cd host
-  BLOOD_CC="$(mise which clang)" BLOOD_CPU="${BLOOD_CPU:-native}" blood build --dev --opt 0 --symbols -o ../build/measured
+  BLOOD_CPU="${BLOOD_CPU:-native}" blood build --dev --opt 0 --symbols -o ../build/measured
 )
 TOKEN0_COVERAGE_DIR=$(mktemp -d "$PWD/build/kcov.XXXXXXXX")
 export TOKEN0_COVERAGE_DIR

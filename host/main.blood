@@ -1,7 +1,7 @@
 namespace token0
 
 priv const VERSION: str = "0.8.2"
-priv const HELP: str = "usage: token0 COMMAND [options]\n  tiny DIR [--seed N]\n  convert DIR -o FILE [--ctx N]\n  encode FILE (--prompt TEXT | --tokens IDS) [--raw] [--think]\n  reference FILE (--prompt TEXT | --tokens IDS) [--raw] [--think] [-n N] [--f32 DIR]\n  run FILE [kernel options] [--kernel FILE] [-m MEMORY] [--smp N] [--vga]\n"
+priv const HELP: str = "usage: token0 COMMAND [options]\n  tiny DIR [--seed N]\n  convert DIR -o FILE [--ctx N]\n  encode FILE (--prompt TEXT | --tokens IDS) [--raw] [--think]\n  reference FILE (--prompt TEXT | --tokens IDS) [--raw] [--think] [-n N] [--f32 DIR] [--trace]\n  run FILE [kernel options] [--kernel FILE] [-m MEMORY] [--smp N] [--vga]\n"
 
 priv struct Usage { message: str }
 
@@ -14,6 +14,7 @@ priv struct Options {
     raw: bool = false,
     think: bool = false,
     limit: u64 = 32,
+    trace: bool = false,
     compare: str = "",
     seed: u64 = 0,
     output: str = "",
@@ -47,6 +48,7 @@ priv fn parse(args: Vec<str>) -> Options fails { Usage } {
         }
         if k == "--think" && text { o.think = true
         } else if k == "--raw" && text { o.raw = true
+        } else if k == "--trace" && cmd == "reference" { o.trace = true
         } else if k == "--vga" && cmd == "run" { o.vga = true
         } else {
             if i == args.len() { fail Usage { message: "missing value for $k" } }
@@ -117,17 +119,19 @@ priv fn generate(m: Model, ids: Vec<u64>, o: Options) -> str needs { std.sys.Fs 
     }
     let comparison = if o.compare == "" { "" } else { compare(o.compare,ids,logits)? }
     let out: Vec<u64> = []
+    let trace = ""
     let visible: Vec<u64> = []
     for i in 0..o.limit {
         let token = argmax(logits)
         out.push(token)
+        if o.trace { trace.push("gen $token ${std.text.fmt_hex_u64(logits[token].to_bits().to_u64(),16)}\n") }
         if o.tokens.is_none() && (token == m.special(0) || token == m.special(2)) { break }
         visible.push(token)
         if i+1 == o.limit { break }
         if cache.pos >= m.ctx { fail Invalid { message: "context full" } }
         logits = m.step(token,mut cache,true)
     }
-    "prompt: ${render(ids)}\ntokens: ${render(out)}\ntext: ${m.decode(visible)?}\n$comparison"
+    "${trace}prompt: ${render(ids)}\ntokens: ${render(out)}\ntext: ${m.decode(visible)?}\n$comparison"
 }
 
 priv fn execute(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.ProcSys, std.os.Libc } fails { Invalid, Usage, std.json.Bad, std.sys.IoError, std.os.Errno } {

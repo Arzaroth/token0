@@ -1,7 +1,7 @@
 # Inference
 
 `kernel/forward.asm` runs a block of tokens through the model with the AVX2 kernels
-in `kernel/math.asm`; `src/token0/reference.py` and `src/token0/quant.py` do
+in `kernel/math.asm`; `tests/oracle/token0/reference.py` and `tests/oracle/token0/quant.py` do
 the same arithmetic in numpy. All of it is float32 with separate multiply and
 add (no FMA) in fixed orders, so the two agree bit for bit
 (`tests/test_kernel.py` compares the logit bits of every generated token).
@@ -98,4 +98,4 @@ is causal and each token gets the same bits as fed alone.
 ## Sources
 
 - [kernel/forward.asm](../../kernel/forward.asm), [kernel/math.asm](../../kernel/math.asm), [kernel/model.asm](../../kernel/model.asm)
-- [src/token0/reference.py](../../src/token0/reference.py), [src/token0/quant.py](../../src/token0/quant.py), [tests/test_kernel.py](../../tests/test_kernel.py)
+- [tests/oracle/token0/reference.py](../../tests/oracle/token0/reference.py), [tests/oracle/token0/quant.py](../../tests/oracle/token0/quant.py), [tests/test_kernel.py](../../tests/test_kernel.py)

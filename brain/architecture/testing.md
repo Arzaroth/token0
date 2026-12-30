@@ -49,7 +49,7 @@
 
 ## Coverage
 
-`scripts/coverage.sh` runs pytest under pytest-cov over `src/token0` with
+`scripts/coverage.sh` runs pytest under pytest-cov over `tests/oracle/token0` with
 branch coverage; `--check` fails below `TOKEN0_COVERAGE_FLOOR` (98).
 The kernel is not measured yet ([TODO.md](../../TODO.md)).
 

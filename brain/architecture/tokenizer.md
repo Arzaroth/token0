@@ -2,7 +2,7 @@
 
 Byte-level BPE over the tables in the `.t0` file, implemented twice with the
 same rules: in the kernel (`kernel/tokenizer.asm`) and on the host
-(`src/token0/bpe.py`). `tests/test_chat.py` checks the kernel's prompt ids
+(`tests/oracle/token0/bpe.py`). `tests/test_chat.py` checks the kernel's prompt ids
 against the host's; `tests/test_bpe.py` checks the host against Hugging Face.
 
 ## Pre-tokenisation
@@ -54,5 +54,5 @@ same sequence in `chat_turn`, encoding `user\n` and the message as one text
 
 ## Sources
 
-- [kernel/tokenizer.asm](../../kernel/tokenizer.asm), [kernel/chat.asm](../../kernel/chat.asm), [src/token0/bpe.py](../../src/token0/bpe.py),
+- [kernel/tokenizer.asm](../../kernel/tokenizer.asm), [kernel/chat.asm](../../kernel/chat.asm), [tests/oracle/token0/bpe.py](../../tests/oracle/token0/bpe.py),
   [tests/test_bpe.py](../../tests/test_bpe.py), [tests/test_chat.py](../../tests/test_chat.py)

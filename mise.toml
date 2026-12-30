@@ -29,7 +29,7 @@ run = "scripts/iso.sh"
 
 [tasks.fmt]
 description = "Format the Python sources"
-run = ["uv run ruff format src tests", "uv run ruff check --fix src tests"]
+run = ["uv run ruff format tests", "uv run ruff check --fix tests"]
 
 [tasks.coverage]
 description = "Line coverage of the host tools; --check enforces the 98% floor"

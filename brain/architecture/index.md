@@ -16,4 +16,4 @@ How the pieces fit, from the loader down to the dot product.
 
 ## Sources
 
-- [kernel/](../../kernel/), [src/token0/](../../src/token0/)
+- [kernel/](../../kernel/), [tests/oracle/token0/](../../tests/oracle/token0/)

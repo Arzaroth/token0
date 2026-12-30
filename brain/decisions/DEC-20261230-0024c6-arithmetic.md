@@ -12,7 +12,7 @@
 
 **Why** The kernel will use separate multiply and add rather than FMA, and fixed accumulation orders (eight lanes, four block accumulators), so a numpy reference can repeat it bit for bit and a test can compare tokens and logits exactly instead of within a tolerance. The cost is one extra instruction per block in a memory-bound loop. The reference itself is checked against a float64 forward pass of the original weights (cosine 0.9995 on Qwen3-0.6B).
 
-**Where** `kernel/math.asm` `kernel/forward.asm` `src/token0/reference.py` `src/token0/quant.py`
+**Where** `kernel/math.asm` `kernel/forward.asm` `tests/oracle/token0/reference.py` `tests/oracle/token0/quant.py`
 
 **Tests** `tests/test_quant.py` `tests/test_reference.py` `tests/test_kernel.py` checks the affected contract.
 

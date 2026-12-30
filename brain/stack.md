@@ -5,7 +5,7 @@
   linker: `org 0x100000`, code and data in `.text`, zeroed state in `.bss`.
   Built with `-Werror` (minus the section-crossing relocation warnings a flat
   binary with a `.bss` always raises).
-- **Host tools**: Python 3.14, uv, numpy. Package `token0` in `src/token0`,
+- **Host tools**: Python 3.14, uv, numpy. Package `token0` in `tests/oracle/token0`,
   command `token0`.
 - **Emulator**: `qemu-system-x86_64` from the system, KVM when available.
 
@@ -16,7 +16,7 @@
 | `mise run build` | `build/token0.bin`, version taken from `pyproject.toml` |
 | `mise run test` | build, then pytest (host tools and QEMU boot tests) |
 | `mise run fmt` | ruff format and fixes |
-| `mise run coverage` | line coverage of `src/token0` (`scripts/coverage.sh`) |
+| `mise run coverage` | line coverage of `tests/oracle/token0` (`scripts/coverage.sh`) |
 | `mise run iso MODEL.t0` | `build/token0.iso`, a bootable BIOS + UEFI image (`scripts/iso.sh`) |
 | `mise run check` | the gate: format, lint, shellcheck, build, tests at the floor |
 

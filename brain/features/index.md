@@ -11,4 +11,4 @@ What a user can do with token0.
 
 ## Sources
 
-- [src/token0/cli.py](../../src/token0/cli.py), [kernel/main.asm](../../kernel/main.asm)
+- [tests/oracle/token0/cli.py](../../tests/oracle/token0/cli.py), [kernel/main.asm](../../kernel/main.asm)

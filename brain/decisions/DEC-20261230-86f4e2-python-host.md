@@ -12,7 +12,7 @@
 
 **Why** Converting safetensors, building the merge hash table and computing a reference forward pass are host-side jobs where numpy is the right tool. The kernel itself stays pure NASM. The coverage floor applies to the host tools.
 
-**Where** `src/token0/*.py` `pyproject.toml` `uv.lock` `scripts/coverage.sh`
+**Where** `tests/oracle/token0/*.py` `pyproject.toml` `uv.lock` `scripts/coverage.sh`
 
 **Tests** `tests/test_cli.py` `tests/test_convert.py` `tests/test_modelfile.py` checks the affected contract.
 

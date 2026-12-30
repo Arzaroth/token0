@@ -1,6 +1,6 @@
 # Host tools
 
-The `token0` command (`src/token0/cli.py`).
+The `token0` command (`tests/oracle/token0/cli.py`).
 
 | Command | Does |
 |---|---|
@@ -21,5 +21,5 @@ exact, not fast.
 
 ## Sources
 
-- [src/token0/cli.py](../../src/token0/cli.py), [src/token0/convert.py](../../src/token0/convert.py), [src/token0/tiny.py](../../src/token0/tiny.py),
-  [src/token0/reference.py](../../src/token0/reference.py)
+- [tests/oracle/token0/cli.py](../../tests/oracle/token0/cli.py), [tests/oracle/token0/convert.py](../../tests/oracle/token0/convert.py), [tests/oracle/token0/tiny.py](../../tests/oracle/token0/tiny.py),
+  [tests/oracle/token0/reference.py](../../tests/oracle/token0/reference.py)

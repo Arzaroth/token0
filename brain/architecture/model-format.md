@@ -1,6 +1,6 @@
 # The .t0 model file
 
-Written by `token0 convert` (`tests/oracle/token0/modelfile.py`), read in place by the
+Written by `build/token0 convert` (`host/convert.blood`), read in place by the
 kernel. Little-endian; every section starts on a 64-byte boundary.
 
 ## Header (4096 bytes)
@@ -49,5 +49,6 @@ each). The embedding (`vocab x dim`) is also the LM head.
 
 ## Sources
 
+- [Blood converter](../../host/convert.blood), [model reader](../../host/model.blood)
 - [tests/oracle/token0/modelfile.py](../../tests/oracle/token0/modelfile.py), [tests/oracle/token0/quant.py](../../tests/oracle/token0/quant.py), [tests/oracle/token0/convert.py](../../tests/oracle/token0/convert.py),
   [tests/oracle/token0/bpe.py](../../tests/oracle/token0/bpe.py)

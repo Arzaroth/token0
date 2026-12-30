@@ -1,10 +1,15 @@
 # Inference
 
 `kernel/forward.asm` runs a block of tokens through the model with the AVX2 kernels
-in `kernel/math.asm`; `tests/oracle/token0/reference.py` and `tests/oracle/token0/quant.py` do
-the same arithmetic in numpy. All of it is float32 with separate multiply and
-add (no FMA) in fixed orders, so the two agree bit for bit
+in `kernel/math.asm`. The Blood CLI mirrors those operations in `host/reference.blood`
+and `host/quant.blood`. The independent oracle uses NumPy. All of it is float32 with separate multiply and
+add (no FMA) in fixed orders, so all three agree bit for bit
 (`tests/test_kernel.py` compares the logit bits of every generated token).
+
+The Blood dot product flips the weight sign bit to shift each signed byte
+by 128. It precomputes the correction of -128 times each activation group
+once per input vector. Unsigned-by-signed VNNI then gives the signed result
+with the same eight lanes and four accumulators as the kernel.
 
 ## Per token
 
@@ -97,5 +102,6 @@ is causal and each token gets the same bits as fed alone.
 
 ## Sources
 
+- [Blood forward pass](../../host/reference.blood), [vector arithmetic](../../host/quant.blood)
 - [kernel/forward.asm](../../kernel/forward.asm), [kernel/math.asm](../../kernel/math.asm), [kernel/model.asm](../../kernel/model.asm)
 - [tests/oracle/token0/reference.py](../../tests/oracle/token0/reference.py), [tests/oracle/token0/quant.py](../../tests/oracle/token0/quant.py), [tests/test_kernel.py](../../tests/test_kernel.py)

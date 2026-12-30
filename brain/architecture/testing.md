@@ -1,8 +1,8 @@
 # Testing
 
-`mise run test` builds the kernel, then runs pytest over `tests/`.
+`mise run test` builds both binaries, runs native Blood tests and runs pytest over `tests/`.
 
-- **Host-tool tests** call the `token0` package directly.
+- **Host-tool tests** run the compiled CLI and compare with `tests/oracle/token0`.
 - **Boot tests** (`tests/conftest.py`, `boot()`) start
   `qemu-system-x86_64 -kernel build/token0.bin -append <options>` with
   `-display none -serial stdio -no-reboot` and
@@ -11,7 +11,8 @@
   stdout. The kernel ends the run through the debug-exit port, so a clean
   exit is status 1 and an exception is 255.
 - **Tiny model**: session fixtures in `tests/conftest.py` write a random
-  checkpoint with `token0 tiny` (`tiny_dir`), convert it (`tiny_model_path`,
+  checkpoint with the NumPy oracle (`tiny_dir`), compare the two converters
+  byte for byte (`tiny_model_path`,
   context 128) and read it back (`tiny_model`). Its tokenizer is a real
   Hugging Face `tokenizer.json`, so `tests/test_bpe.py` checks the encoder
   against the `tokenizers` library on fuzzed ASCII text.
@@ -20,7 +21,7 @@
   its `.t0` (kernel parity).
 - **Kernel parity** (`tests/test_kernel.py`): boots with the tiny model as
   `-initrd`, `tokens=... n=12`, and compares every `gen <id> <bits>` line
-  with the reference's token and logit bits. Panics are tested by status 253
+  with both NumPy and `build/token0 reference --trace`. Panics are tested by status 253
   and message: no module, a foreign module, a wrong version, bad dimensions,
   a truncated file, out-of-range header fields (zero kv heads, offsets past
   the file, a corrupt token index), a CPU without AVX2 (`-cpu qemu64`),
@@ -49,8 +50,11 @@
 
 ## Coverage
 
-`scripts/coverage.sh` runs pytest under pytest-cov over `tests/oracle/token0` with
-branch coverage; `--check` fails below `TOKEN0_COVERAGE_FLOOR` (98).
+`scripts/coverage.sh` merges kcov runs of an unoptimized Blood build with debug
+symbols. It checks every executable host source appears in the report. Separately,
+pytest-cov measures lines and branches under `tests/oracle/token0`. Each must
+reach `TOKEN0_COVERAGE_FLOOR` (98) with `--check`. The gate also exercises the
+optimized CLI and native arithmetic tests.
 The kernel is not measured yet ([TODO.md](../../TODO.md)).
 
 ## Sources

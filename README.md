@@ -7,15 +7,22 @@ serial port, a text screen (VGA, or a framebuffer under UEFI) and a PS/2
 keyboard.
 
 > **Status: usable.** The kernel boots into a multi-turn chat with
-> Qwen3-0.6B or Qwen3-1.7B on every core, bit-exact with the numpy
+> Qwen3-0.6B or Qwen3-1.7B on every core, bit-exact with the NumPy
 > reference, from QEMU or a bootable BIOS/UEFI ISO. Real hardware is next
 > ([ROADMAP.md](ROADMAP.md)).
 
 ## Usage
 
+The host CLI is a native Blood executable. It runs without Python or NumPy.
+The boot image contains only the NASM kernel. Build on the machine that will
+run the CLI so the compiler can select its SIMD instructions.
+
 ```sh
-token0 convert ~/models/Qwen3-0.6B -o models/qwen3-0.6b.t0   # safetensors -> .t0
-token0 run models/qwen3-0.6b.t0                              # boot it under QEMU/KVM
+mise install
+mise run build
+mkdir -p models
+build/token0 convert ~/models/Qwen3-0.6B -o models/qwen3-0.6b.t0   # safetensors -> .t0
+build/token0 run models/qwen3-0.6b.t0                              # boot it under QEMU/KVM
 ```
 
 ```
@@ -82,16 +89,31 @@ More in [brain/BRAIN.md](brain/BRAIN.md).
 
 ## Development
 
-Toolchain through [mise](https://mise.jdx.dev): NASM, Python and uv. QEMU
-comes from the system (`qemu-system-x86_64`).
+[mise](https://mise.jdx.dev) pins Blood, Clang and NASM, plus Python and uv
+for the independent test oracle. Install QEMU (`qemu-system-x86_64`) for
+boot tests and kcov for coverage. The ISO tests also use GRUB, xorriso,
+mtools and OVMF.
 
 ```sh
 mise install
-mise run build      # build/token0.bin
+mise run build      # build/token0 and build/token0.bin
 mise run test       # host-tool tests and QEMU boot tests
-mise run check      # the gate
-mise run coverage   # line coverage of the host tools
+mise run check      # repository checks, lint and build
+mise run coverage   # native and oracle coverage
+BASE_REF=origin/master mise run gate  # committed branch checks
 ```
+
+For a smoke test without downloading weights, create a tiny checkpoint and
+compare the quantized model with its original weights.
+
+```sh
+build/token0 tiny build/tiny --seed 3
+build/token0 convert build/tiny -o build/tiny.t0 --ctx 128
+build/token0 reference build/tiny.t0 --tokens 1,2,3 -n 3 --trace --f32 build/tiny
+```
+
+The [host command guide](brain/features/host-tools.md) covers prompt handling,
+checkpoint formats and QEMU options.
 
 ## Licence
 

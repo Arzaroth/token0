@@ -1,0 +1,185 @@
+namespace token0
+
+priv const VERSION: str = "0.8.2"
+priv const HELP: str = "usage: token0 COMMAND [options]\n  tiny DIR [--seed N]\n  convert DIR -o FILE [--ctx N]\n  encode FILE (--prompt TEXT | --tokens IDS) [--raw] [--think]\n  reference FILE (--prompt TEXT | --tokens IDS) [--raw] [--think] [-n N] [--f32 DIR]\n  run FILE [kernel options] [--kernel FILE] [-m MEMORY] [--smp N] [--vga]\n"
+
+priv struct Usage { message: str }
+
+priv struct Options {
+    command: str,
+    path: str = "",
+    words: Vec<str>,
+    prompt: Option<str> = .None,
+    tokens: Option<str> = .None,
+    raw: bool = false,
+    think: bool = false,
+    limit: u64 = 32,
+    compare: str = "",
+    seed: u64 = 0,
+    output: str = "",
+    ctx: u64 = 4096,
+    kernel: str = "build/token0.bin",
+    memory: str = "2G",
+    cores: u64 = 0,
+    vga: bool = false,
+}
+
+priv fn number(value: str) -> u64 fails { Usage } {
+    let n: Option<u64> = try std.num.parse_u64(value)
+    if n is .Some(v) { return v }
+    fail Usage { message: "expected a nonnegative integer, got $value" }
+}
+
+priv fn parse(args: Vec<str>) -> Options fails { Usage } {
+    if args.is_empty() { fail Usage { message: "a command is required" } }
+    let cmd = args[0]
+    let text = cmd == "encode" || cmd == "reference"
+    let o = Options { command: cmd.clone(), words: [] }
+    let i: u64 = 1
+    while i < args.len() {
+        let k = args[i]
+        i += 1
+        if !k.starts_with("-") {
+            if o.path == "" { o.path = k.clone() }
+            else if cmd == "run" { o.words.push(k.clone()) }
+            else { fail Usage { message: "unexpected argument $k" } }
+            continue
+        }
+        if k == "--think" && text { o.think = true
+        } else if k == "--raw" && text { o.raw = true
+        } else if k == "--vga" && cmd == "run" { o.vga = true
+        } else {
+            if i == args.len() { fail Usage { message: "missing value for $k" } }
+            let v = args[i]
+            i += 1
+            if k == "--prompt" && text { o.prompt = .Some(v.clone())
+            } else if k == "--tokens" && text { o.tokens = .Some(v.clone())
+            } else if (k == "-n" || k == "--max-tokens") && cmd == "reference" { o.limit = number(v)?
+            } else if k == "--f32" && cmd == "reference" { o.compare = v.clone()
+            } else if k == "--seed" && cmd == "tiny" { o.seed = number(v)?
+            } else if k == "--ctx" && cmd == "convert" { o.ctx = number(v)?
+            } else if (k == "-o" || k == "--output") && cmd == "convert" { o.output = v.clone()
+            } else if k == "--kernel" && cmd == "run" { o.kernel = v.clone()
+            } else if (k == "-m" || k == "--memory") && cmd == "run" { o.memory = v.clone()
+            } else if k == "--smp" && cmd == "run" { o.cores = number(v)?
+            } else { fail Usage { message: "unexpected option $k" } }
+        }
+    }
+    if o.path == "" { fail Usage { message: "missing path" } }
+    if text && o.tokens.is_some() == o.prompt.is_some() { fail Usage { message: "supply either --tokens or --prompt" } }
+    if cmd == "convert" && o.output == "" { fail Usage { message: "missing --output" } }
+    o
+}
+
+priv fn run_vm(o: Options) needs { std.sys.Fs, std.sys.Env, std.sys.ProcSys, std.os.Libc } fails { Invalid, std.sys.IoError, std.os.Errno } {
+    let .Some(exe) = std.sys.which("qemu-system-x86_64",.BinaryOnly) else {
+        fail Invalid { message: "qemu-system-x86_64 is not on PATH" }
+    }
+    if !std.sys.Fs.exists(o.kernel)? { fail Invalid { message: "missing kernel, run mise run build" } }
+    let argv: Vec<str> = [exe.clone()]
+    let opened = try std.sys.Fs.open("/dev/kvm",.ReadWrite)
+    match move opened {
+        .Ok(fd) => {
+            std.sys.Fs.close(move fd)?
+            argv.push("-enable-kvm")
+            argv.push("-cpu")
+            argv.push("host")
+        }, .Err(_) => {
+            argv.push("-cpu")
+            argv.push("max")
+        }
+    }
+    let cores = if o.cores == 0 { std.os.cpu_count() }
+    else { o.cores }
+    argv.append_move(["-m",o.memory.clone(),"-smp","$cores","-no-reboot","-device","isa-debug-exit,iobase=0xf4,iosize=4"])
+    if !o.vga { argv.append_move(["-display","none"]) }
+    argv.append_move(["-serial","mon:stdio","-kernel",o.kernel.clone(),"-initrd",o.path.clone(),"-append",std.text.join(o.words," ")])
+    std.sys.exec_replace(exe,argv,std.sys.Env.snapshot())?
+}
+
+priv fn render(ids: Vec<u64>) -> str {
+    let s = ""
+    for id in ids {
+        if s.len() > 0 { s.push(" ") }
+        std.text.push_u64(mut s,id)
+    }
+    s
+}
+
+priv fn generate(m: Model, ids: Vec<u64>, o: Options) -> str needs { std.sys.Fs } fails { Invalid, std.json.Bad, std.sys.IoError } {
+    if ids.is_empty() || ids.len() > m.ctx { fail Invalid { message: "empty prompt or context full" } }
+    let steps = ids.len()+std.num.min(o.limit,m.ctx-ids.len())
+    let cache = Cache.new(m.cfg,steps)
+    let logits: Vec<f32> = []
+    for id in ids {
+        let last = cache.pos+1 == ids.len()
+        logits = m.step(id,mut cache,last)
+    }
+    let comparison = if o.compare == "" { "" } else { compare(o.compare,ids,logits)? }
+    let out: Vec<u64> = []
+    let visible: Vec<u64> = []
+    for i in 0..o.limit {
+        let token = argmax(logits)
+        out.push(token)
+        if o.tokens.is_none() && (token == m.special(0) || token == m.special(2)) { break }
+        visible.push(token)
+        if i+1 == o.limit { break }
+        if cache.pos >= m.ctx { fail Invalid { message: "context full" } }
+        logits = m.step(token,mut cache,true)
+    }
+    "prompt: ${render(ids)}\ntokens: ${render(out)}\ntext: ${m.decode(visible)?}\n$comparison"
+}
+
+priv fn execute(args: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.ProcSys, std.os.Libc } fails { Invalid, Usage, std.json.Bad, std.sys.IoError, std.os.Errno } {
+    if !args.is_empty() && (args[0] == "--help" || args[0] == "-h" || (args.len() == 2 && (args[1] == "--help" || args[1] == "-h"))) { return HELP }
+    if args.len() == 1 && args[0] == "--version" { return "token0 $VERSION\n" }
+    let o = parse(args)?
+    if o.command == "tiny" {
+        tiny(o.path,o.seed)?
+        return "wrote a tiny checkpoint to ${o.path}\n"
+    }
+    if o.command == "convert" {
+        let n = convert(o.path,o.output,o.ctx)?
+        return "wrote ${o.output} ($n bytes)\n"
+    }
+    if o.command == "run" { run_vm(o)?; return "" }
+    if o.command != "encode" && o.command != "reference" { fail Usage { message: "unknown command" } }
+    let m = read_model(o.path)?
+    let ids: Vec<u64> = []
+    if o.tokens is .Some(tokens) {
+        for t in tokens.replace(","," ").replace("\t"," ").replace("\n"," ").replace("\r"," ").split(" ") {
+            if t.len() == 0 { continue }
+            let id = number(t)?
+            if id >= m.cfg.vocab { fail Invalid { message: "token id out of range" } }
+            ids.push(id)
+        }
+    } else if o.prompt is .Some(message) {
+        let mode: Prompt = if o.raw { .Raw } else if o.think { .Think } else { .Chat }
+        ids = m.prompt(message,mode)?
+    }
+    if o.command == "encode" { return "${render(ids)}\n" }
+    generate(m,ids,o)?
+}
+
+pub fn main() -> u8 {
+    provide { std.os.Libc, std.sys.ProcSys, std.sys.Host } {
+        try {
+            let text = execute(std.os.args())?
+            std.sys.Stdio.write_out(text)?
+            0u8
+        } catch {
+            std.json.Bad { .. } => {
+                std.sys.Stdio.eprintln("token0: invalid checkpoint JSON")
+                1u8
+            },
+            Usage { message } => { std.sys.Stdio.eprintln("token0: $message\n$HELP")
+                2u8 },
+            Invalid { message } => { std.sys.Stdio.eprintln("token0: $message")
+                1u8 },
+            std.sys.IoError { kind, .. } => { std.sys.Stdio.eprintln("token0: $kind")
+                1u8 },
+            std.os.Errno { code } => { std.sys.Stdio.eprintln("token0: exec failed ($code)")
+                1u8 },
+        }
+    }
+}

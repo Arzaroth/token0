@@ -1,0 +1,1 @@
+Package { name: "token0", entry: "token0.main", ffi: Ffi {} }

@@ -12,7 +12,7 @@
 
 **Why** The kernel banner, host version and release tag must identify the same build.
 
-**Where** `pyproject.toml` `uv.lock`
+**Where** `pyproject.toml` `uv.lock` `host/main.blood`
 
 **Tests** `tests/test_cli.py` checks the affected contract.
 

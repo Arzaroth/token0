@@ -1,0 +1,109 @@
+namespace token0
+
+priv fn align64(mut out: std.bytes.Bytes) -> u64 {
+    let pos = (out.len()+63)/64*64
+    out.resize(pos,0)
+    pos
+}
+
+priv fn mark(mut out: std.bytes.Bytes, field: u64, base: u64) -> u64 {
+    let pos = align64(mut out)
+    out.put_u64_le(field,pos-base)
+    pos
+}
+
+priv fn matrix(mut out: std.bytes.Bytes, ck: Checkpoint, base: u64, field: u64, parts: Vec<Tensor>) fails { Invalid } {
+    let count: u64 = 0
+    for t in parts { count += t.rows*t.cols }
+    let q = mark(mut out,field,base)
+    out.resize(q+count,0)
+    let _ = mark(mut out,field+8,base)
+    let at = q
+    for t in parts {
+        let data = ck.files[t.file].view_of()
+        for block in 0..(t.rows*t.cols/32) {
+            let values: [f32;32] = [0.0;32]
+            for i in 0..32 {
+                values[i] = t.read(data,block*32+i)
+                if !values[i].is_finite() { fail Invalid { message: "non-finite weight" } }
+            }
+            let scale = magnitude(values).to_f16()
+            if !scale.to_f32().is_finite() { fail Invalid { message: "weight too large for f16 scale" } }
+            let inv = if scale.to_f32() == 0.0 { 0.0f32 } else { 1.0f32/scale.to_f32() }
+            let bytes = out.slice_mut(at,at+32)
+            for i in 0..32 { bytes[i] = rounded(values[i],inv).to_u8() }
+            out.push_u16_le(scale.to_bits())
+            at += 32
+        }
+    }
+}
+
+priv fn norm_weights(mut out: std.bytes.Bytes, ck: Checkpoint, base: u64, field: u64, t: Tensor) fails { Invalid } {
+    let _ = mark(mut out,field,base)
+    for i in 0..t.rows {
+        let v = t.read(ck.files[t.file],i)
+        if !v.is_finite() { fail Invalid { message: "non-finite norm" } }
+        out.push_u32_le(v.to_bits())
+    }
+}
+
+priv fn write_layer(mut out: std.bytes.Bytes, ck: Checkpoint, l: u64) -> u64 fails { Invalid } {
+    let c = ck.cfg
+    let base = align64(mut out)
+    let p = "model.layers.$l."
+    norm_weights(mut out,ck,base,176,ck.tensor("${p}input_layernorm.weight",c.dim,1)?)?
+    norm_weights(mut out,ck,base,184,ck.tensor("${p}self_attn.q_norm.weight",c.hd,1)?)?
+    norm_weights(mut out,ck,base,192,ck.tensor("${p}self_attn.k_norm.weight",c.hd,1)?)?
+    norm_weights(mut out,ck,base,200,ck.tensor("${p}post_attention_layernorm.weight",c.dim,1)?)?
+    matrix(mut out,ck,base,208,[
+        ck.tensor("${p}self_attn.q_proj.weight",c.heads*c.hd,c.dim)?,
+        ck.tensor("${p}self_attn.k_proj.weight",c.kv*c.hd,c.dim)?,
+        ck.tensor("${p}self_attn.v_proj.weight",c.kv*c.hd,c.dim)?,
+    ])?
+    matrix(mut out,ck,base,224,[ck.tensor("${p}self_attn.o_proj.weight",c.dim,c.heads*c.hd)?])?
+    matrix(mut out,ck,base,240,[
+        ck.tensor("${p}mlp.gate_proj.weight",c.hidden,c.dim)?,
+        ck.tensor("${p}mlp.up_proj.weight",c.hidden,c.dim)?,
+    ])?
+    matrix(mut out,ck,base,256,[ck.tensor("${p}mlp.down_proj.weight",c.dim,c.hidden)?])?
+    align64(mut out)-base
+}
+
+priv fn convert(dir: str, dest: str, ctx: u64) -> u64 needs { std.sys.Fs } fails { Invalid, std.json.Bad, std.sys.IoError } {
+    let ck = checkpoint(dir,ctx)?
+    let c = ck.cfg
+    let emb = ck.tensor("model.embed_tokens.weight",c.vocab,c.dim)?
+    if ck.tensors.contains("lm_head.weight") {
+        let head = ck.tensor("lm_head.weight",c.vocab,c.dim)?
+        for i in 0..(c.vocab*c.dim) {
+            if emb.read(ck.files[emb.file],i) != head.read(ck.files[head.file],i) {
+                fail Invalid { message: "lm_head.weight differs from the embedding" }
+            }
+        }
+    }
+    let out = std.bytes.Bytes.zeroed(4096)
+    out.put_u64_le(0,0x304e454b4f54)
+    let fields = [1u64,4096,c.layers,c.dim,c.heads,c.kv,c.hd,c.hidden,c.vocab,ctx]
+    for i in 0..10 { out.put_u32_le(8+i*4,fields[i].to_u32()) }
+    out.put_u32_le(48,c.theta.to_f32().to_bits())
+    out.put_u32_le(52,c.eps.to_f32().to_bits())
+    vocabulary(mut out,std.sys.Fs.read("$dir/tokenizer.json")?,c.vocab)?
+    let _ = mark(mut out,96,0)
+    let freq: Vec<f64> = []
+    for i in 0..(c.hd/2) { freq.push(c.theta.pow(-2.0*i.to_f64()/c.hd.to_f64())) }
+    for i in 0..ctx {
+        for f in freq { out.push_u32_le((i.to_f64()*f).cos().to_f32().to_bits()) }
+        for f in freq { out.push_u32_le((i.to_f64()*f).sin().to_f32().to_bits()) }
+    }
+    matrix(mut out,ck,0,104,[emb])?
+    norm_weights(mut out,ck,0,120,ck.tensor("model.norm.weight",c.dim,1)?)?
+    let _ = mark(mut out,128,0)
+    for l in 0..c.layers {
+        let stride = write_layer(mut out,ck,l)?
+        out.put_u64_le(136,stride)
+    }
+    let size = out.len()
+    out.put_u64_le(144,size)
+    std.sys.Fs.write(dest,std.bytes.Bytes.into_vec(move out))?
+    size
+}

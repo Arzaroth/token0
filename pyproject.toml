@@ -1,13 +1,10 @@
 [project]
 name = "token0"
 version = "0.8.2"
-description = "Host-side tools for token0, the bare-metal x86-64 assembly kernel that boots into Qwen3"
+description = "Independent test oracle for the token0 kernel and Blood CLI"
 license = "MIT OR WTFPL"
 requires-python = ">=3.14"
 dependencies = ["numpy>=2.3"]
-
-[project.scripts]
-token0 = "token0.cli:main"
 
 [dependency-groups]
 dev = [

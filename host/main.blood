@@ -1,6 +1,6 @@
 namespace token0
 
-priv const VERSION: str = "0.8.2"
+priv const VERSION: str = "0.9.0"
 priv const HELP: str = "usage: token0 COMMAND [options]\n  tiny DIR [--seed N]\n  convert DIR -o FILE [--ctx N]\n  encode FILE (--prompt TEXT | --tokens IDS) [--raw] [--think]\n  reference FILE (--prompt TEXT | --tokens IDS) [--raw] [--think] [-n N] [--f32 DIR] [--trace]\n  run FILE [kernel options] [--kernel FILE] [-m MEMORY] [--smp N] [--vga]\n"
 
 priv struct Usage { message: str }

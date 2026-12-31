@@ -1,7 +1,9 @@
 # Host tools
 
 `mise run host` compiles the Blood package in `host/` into `build/token0`.
-The CLI reads files directly. Blood tests use committed vectors. Only fixture regeneration
+Run `build/token0 --version` to check the release. The CLI and the kernel
+banner report the same version. Existing version 1 `.t0` files work with the
+native CLI. Blood tests use committed vectors. Only fixture regeneration
 uses the Python package in `tests/oracle`.
 
 | Command | Behaviour |

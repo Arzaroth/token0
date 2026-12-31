@@ -6,20 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- Run host and QEMU tests in Blood against committed NumPy and Hugging Face
-  vectors. `mise run test` and `mise run coverage` no longer need Python.
-- Build the converter, tokenizer, reference, tiny checkpoint generator and
-  QEMU launcher as a native Blood CLI with `mise run build`. Use `build/token0`
-  in place of the Python entry point. The kernel and .t0 format are unchanged.
-- Tiny checkpoints use Blood's random generator. A fixed seed remains
-  repeatable but produces different weights from the Python generator.
+## [0.9.0] - 2026-12-31
 
 ### Added
 
-- `reference --trace` prints generated token ids and winning logit bits
-  in the kernel's serial format.
+- `build/token0 reference --trace` prints each generated token ID and the
+  exact bits of its winning logit in the kernel's serial format.
+- `mise run golden` regenerates the independent NumPy and Hugging Face test
+  vectors on demand.
+
+### Changed
+
+- Build the converter, tokenizer, reference, tiny checkpoint generator and
+  QEMU launcher as a native Blood CLI with `mise run build`. Run `build/token0`
+  in place of the Python entry point. The kernel behavior and `.t0` format
+  are unchanged. Existing models work without reconversion.
+- Tiny checkpoints use Blood's random generator. A fixed seed remains
+  repeatable but produces different weights from the Python generator.
+- Host and QEMU tests run in Blood against committed reference vectors.
+  `mise run test` and `mise run coverage` run without Python. Coverage uses
+  kcov and jq and enforces a 98% line coverage floor for the host CLI.
 
 ## [0.8.2] - 2026-12-03
 

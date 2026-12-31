@@ -16,8 +16,10 @@ in NASM.
       long mode on identity-mapped 2 MiB pages (64 GiB, 3-4 GiB uncached for
       MMIO), exception IDT that prints vector, error, RIP and CR2.
 - [x] COM1 and VGA text console, `isa-debug-exit` for tests.
-- [x] Python host tools package, mise + uv toolchain, gate (`mise run check`),
-      CI on GitHub Actions with QEMU under KVM, 98% line coverage floor.
+- [x] Native Blood host tools and test suite built with mise. GitHub Actions
+      runs QEMU under KVM and enforces 98% host line coverage with kcov.
+      Keep the original Python and NumPy implementation for regenerating
+      independent test vectors with `mise run golden`.
 
 ## M1 - Model file and reference
 
@@ -28,15 +30,15 @@ in NASM.
       a prebuilt open-addressing hash table, so the kernel does no parsing.
 - [x] `token0 tiny`: a random model with the same layout and small
       dimensions, so CI never downloads the checkpoint.
-- [x] `token0 reference`: numpy forward pass over the `.t0` file, doing the
-      kernel's arithmetic (int8 activations per block, f32 accumulation) for
-      token-exact comparisons. Also checked against an f32 forward of the
+- [x] `token0 reference` runs the kernel's arithmetic in Blood (int8 activations
+      per block, f32 accumulation). With `--trace`, compare each generated
+      token and its logit bits with the kernel and the NumPy vectors.
+      Also checked against an f32 forward of the
       original weights (cosine 0.9995 on Qwen3-0.6B). Decided: no FMA and
       fixed accumulation orders, so the comparison is exact.
-- [x] Tokenizer reference in Python implementing what the kernel will do
-      (Qwen2 pre-tokenisation approximated over ASCII classes, lowest-rank
-      BPE), checked against Hugging Face `tokenizers` on a corpus: identical
-      on ASCII text. Decided: RoPE as a precomputed table in the file.
+- [x] The Blood and kernel tokenizers use Qwen2 pre-tokenisation approximated
+      over ASCII classes and lowest-rank BPE. The ASCII corpus matches
+      Hugging Face `tokenizers`. Keep RoPE as a precomputed table in the file.
 
 ## M2 - Single-core inference
 

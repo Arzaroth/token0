@@ -26,7 +26,7 @@ The capital of France is **Paris**.
   `<|im_start|>user\n`, then every pretoken of the line that ends before
   the line does: `pretoken_end` only looks forward, so typing more cannot
   change such a pretoken, and the pieces encode to the start of the whole
-  line's tokens (`tests/test_bpe.py` checks this against Hugging Face). Each
+  line's tokens (`host/model_tests.blood` checks this against Hugging Face). Each
   fed piece leaves a mark (bytes covered, ids); a backspace past a mark, or
   a mark that ends the line again, rolls `pos` back to the previous one, and
   the cache entries past `pos` are overwritten later. `read_line` keeps the
@@ -62,4 +62,4 @@ The capital of France is **Paris**.
 ## Sources
 
 - [kernel/chat.asm](../../kernel/chat.asm), [kernel/keyboard.asm](../../kernel/keyboard.asm), [kernel/tokenizer.asm](../../kernel/tokenizer.asm),
-  [tests/test_chat.py](../../tests/test_chat.py), [tests/test_bpe.py](../../tests/test_bpe.py)
+  [host/chat_tests.blood](../../host/chat_tests.blood), [host/model_tests.blood](../../host/model_tests.blood)

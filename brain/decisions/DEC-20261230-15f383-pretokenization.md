@@ -14,7 +14,7 @@
 
 **Where** `kernel/tokenizer.asm` `tests/oracle/token0/bpe.py`
 
-**Tests** `tests/test_bpe.py` checks the affected contract.
+**Tests** `host/model_tests.blood` checks the affected contract.
 
 **Evidence** Historical decision recorded under this title in commit 3e339e0. The original decision maker was not recorded.
 

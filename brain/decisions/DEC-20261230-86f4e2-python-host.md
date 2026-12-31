@@ -14,7 +14,7 @@
 
 **Where** `tests/oracle/token0/*.py` `pyproject.toml` `uv.lock` `scripts/coverage.sh`
 
-**Tests** `tests/test_cli.py` `tests/test_convert.py` `tests/test_modelfile.py` checks the affected contract.
+**Tests** `host/cli_tests.blood` `host/model_tests.blood` checks the affected contract.
 
 **Evidence** Historical decision recorded under this title in commit 3e339e0. The original decision maker was not recorded.
 

@@ -1,8 +1,8 @@
 # Host tools
 
 `mise run host` compiles the Blood package in `host/` into `build/token0`.
-The CLI reads files directly. The Python package in `tests/oracle` is used
-only by tests.
+The CLI reads files directly. Blood tests use committed vectors. Only fixture regeneration
+uses the Python package in `tests/oracle`.
 
 | Command | Behaviour |
 |---|---|
@@ -20,4 +20,4 @@ KV cache for the requested prompt and generation. Input errors exit with status
 ## Sources
 
 - [CLI](../../host/main.blood), [conversion](../../host/convert.blood), [checkpoint reader](../../host/checkpoint.blood), [tiny checkpoint](../../host/tiny.blood)
-- [tokenizer](../../host/bpe.blood), [reference](../../host/reference.blood), [comparison](../../host/compare.blood), [CLI tests](../../tests/test_cli.py)
+- [tokenizer](../../host/bpe.blood), [reference](../../host/reference.blood), [comparison](../../host/compare.blood), [CLI tests](../../host/cli_tests.blood)

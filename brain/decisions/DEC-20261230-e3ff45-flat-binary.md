@@ -14,7 +14,7 @@
 
 **Where** `kernel/token0.asm` `kernel/boot.asm` `kernel/main.asm` `kernel/bss.asm`
 
-**Tests** `tests/test_boot.py` checks the affected contract.
+**Tests** `host/kernel_tests.blood` checks the affected contract.
 
 **Evidence** Historical decision recorded under this title in commit 3e339e0. The original decision maker was not recorded.
 

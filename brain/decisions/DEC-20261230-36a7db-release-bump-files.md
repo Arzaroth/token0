@@ -14,7 +14,7 @@
 
 **Where** `pyproject.toml` `uv.lock` `host/main.blood`
 
-**Tests** `tests/test_cli.py` checks the affected contract.
+**Tests** `host/harness_tests.blood` checks the affected contract.
 
 **Evidence** Repository setup and maintenance instructions for token0.
 

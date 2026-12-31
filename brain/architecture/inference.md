@@ -4,7 +4,7 @@
 in `kernel/math.asm`. The Blood CLI mirrors those operations in `host/reference.blood`
 and `host/quant.blood`. The independent oracle uses NumPy. All of it is float32 with separate multiply and
 add (no FMA) in fixed orders, so all three agree bit for bit
-(`tests/test_kernel.py` compares the logit bits of every generated token).
+(`host/kernel_tests.blood` compares the logit bits of every generated token).
 
 The Blood dot product flips the weight sign bit to shift each signed byte
 by 128. It precomputes the correction of -128 times each activation group
@@ -104,4 +104,4 @@ is causal and each token gets the same bits as fed alone.
 
 - [Blood forward pass](../../host/reference.blood), [vector arithmetic](../../host/quant.blood)
 - [kernel/forward.asm](../../kernel/forward.asm), [kernel/math.asm](../../kernel/math.asm), [kernel/model.asm](../../kernel/model.asm)
-- [tests/oracle/token0/reference.py](../../tests/oracle/token0/reference.py), [tests/oracle/token0/quant.py](../../tests/oracle/token0/quant.py), [tests/test_kernel.py](../../tests/test_kernel.py)
+- [tests/oracle/token0/reference.py](../../tests/oracle/token0/reference.py), [tests/oracle/token0/quant.py](../../tests/oracle/token0/quant.py), [host/kernel_tests.blood](../../host/kernel_tests.blood)

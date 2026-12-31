@@ -34,7 +34,7 @@ hand.
 v=<x.y.z>
 sed -i "s/^version = \".*\"/version = \"$v\"/" pyproject.toml
 sed -i "s/^priv const VERSION: str = \".*\"/priv const VERSION: str = \"$v\"/" host/main.blood
-uv lock
+mise x uv@0.13.10 -- uv lock
 # CHANGELOG: rename [Unreleased] to "## [$v] - $(date +%F)" and open a new empty [Unreleased]
 mise run check
 grep -a -o "token0 $v" build/token0.bin

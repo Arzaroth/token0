@@ -89,20 +89,23 @@ More in [brain/BRAIN.md](brain/BRAIN.md).
 
 ## Development
 
-[mise](https://mise.jdx.dev) pins Blood, Clang, NASM and uv.
-For the independent test oracle, uv installs the Python version in
-`.python-version`. Install QEMU (`qemu-system-x86_64`) for
-boot tests and kcov for coverage. The ISO tests also use GRUB, xorriso,
-mtools and OVMF.
+[mise](https://mise.jdx.dev) pins Blood, Clang, NASM, Ruff and ShellCheck.
+Install QEMU (`qemu-system-x86_64`) for boot tests and kcov and jq for coverage.
+The ISO tests also use GRUB, xorriso, mtools and OVMF.
 
 ```sh
 mise install
 mise run build      # build/token0 and build/token0.bin
 mise run test       # host-tool tests and QEMU boot tests
 mise run check      # repository checks, lint and build
-mise run coverage   # native and oracle coverage
+mise run coverage   # Blood CLI coverage
 BASE_REF=origin/master mise run gate  # committed branch checks
 ```
+
+The Blood suite checks the CLI and kernel against [committed vectors](tests/golden/).
+Tests and coverage run without Python. Only `mise run golden` needs the NumPy
+and Hugging Face oracle. The shared repository checks still use Python.
+See [testing](brain/architecture/testing.md) for regeneration and real-model tests.
 
 For a smoke test without downloading weights, create a tiny checkpoint and
 compare the quantized model with its original weights.

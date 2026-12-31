@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Run host and QEMU tests in Blood against committed NumPy and Hugging Face
+  vectors. `mise run test` and `mise run coverage` no longer need Python.
 - Build the converter, tokenizer, reference, tiny checkpoint generator and
   QEMU launcher as a native Blood CLI with `mise run build`. Use `build/token0`
   in place of the Python entry point. The kernel and .t0 format are unchanged.

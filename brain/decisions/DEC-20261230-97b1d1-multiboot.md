@@ -14,7 +14,7 @@
 
 **Where** `kernel/multiboot2.asm` `kernel/acpi.asm` `scripts/iso.sh`
 
-**Tests** `tests/test_iso.py` checks the affected contract.
+**Tests** `host/iso_tests.blood` checks the affected contract.
 
 **Evidence** Historical decision recorded under this title in commit 3e339e0. The original decision maker was not recorded.
 

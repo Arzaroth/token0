@@ -1,62 +1,68 @@
 # Testing
 
-`mise run test` builds both binaries, runs native Blood tests and runs pytest over `tests/`.
+`mise run test` builds the CLI and kernel and starts the Blood suite in
+`host/*_tests.blood`. [The launcher](../../scripts/test.sh) creates a private
+directory, runs `tiny --seed 3`, converts the checkpoint with a 128-token
+context and cleans up on exit. Use `mise run test -- --tag cli` for CLI tests.
 
-- **Host-tool tests** run the compiled CLI and compare with `tests/oracle/token0`.
-- **Boot tests** (`tests/conftest.py`, `boot()`) start
-  `qemu-system-x86_64 -kernel build/token0.bin -append <options>` with
-  `-display none -serial stdio -no-reboot` and
-  `-device isa-debug-exit,iobase=0xf4,iosize=4`, KVM and `-cpu host` when
-  `/dev/kvm` is usable, `-cpu max` under TCG otherwise. COM1 is the test's
-  stdout. The kernel ends the run through the debug-exit port, so a clean
-  exit is status 1 and an exception is 255.
-- **Tiny model**: session fixtures in `tests/conftest.py` write a random
-  checkpoint with the NumPy oracle (`tiny_dir`), compare the two converters
-  byte for byte (`tiny_model_path`,
-  context 128) and read it back (`tiny_model`). Its tokenizer is a real
-  Hugging Face `tokenizer.json`, so `tests/test_bpe.py` checks the encoder
-  against the `tokenizers` library on fuzzed ASCII text.
-- **Opt-in real model**: `TOKEN0_HF_DIR` points at a Qwen3 checkpoint
-  directory (tokenizer parity with Qwen3's own tokenizer); `TOKEN0_MODEL` at
-  its `.t0` (kernel parity).
-- **Kernel parity** (`tests/test_kernel.py`): boots with the tiny model as
-  `-initrd`, `tokens=... n=12`, and compares every `gen <id> <bits>` line
-  with both NumPy and `build/token0 reference --trace`. Panics are tested by status 253
-  and message: no module, a foreign module, a wrong version, bad dimensions,
-  a truncated file, out-of-range header fields (zero kv heads, offsets past
-  the file, a corrupt token index), a CPU without AVX2 (`-cpu qemu64`),
-  malformed or oversized `tokens=`, and prompt words that look like
-  options.
-- **Chat** (`tests/test_chat.py`): pipes lines into COM1 and checks each
-  reply against the reference running the same conversation (template,
-  greedy generation, turn closing), the kernel's prompt ids against the host
-  tokenizer, the commands, line editing, CRLF, the context limits and the
-  timing lines. `boot_typed` (`tests/conftest.py`) waits for the first
-  prompt and writes the input in pieces with pauses, so the kernel types
-  ahead between them: the ids fed ahead must start the prompt ids, and the
-  replies match the reference, with backspaces past fed words, a line that
-  turns into a command, and 1 or 4 cores.
-- **Cores** (`tests/test_smp.py`): the same bits with `-smp` 2, 3 and 8,
-  `threads=` capping, and APs that went to sleep waking for the next turn
-  (lines written half a second apart), in xAPIC and x2APIC mode, and a
-  one-core-per-socket topology (`-smp 4,sockets=4`).
-- **ISO** (`tests/test_iso.py`): builds a hybrid ISO with the tiny model
-  and boots it under SeaBIOS and OVMF; skipped without `grub-mkrescue`.
-- **Speed paths**: VNNI and `novnni` give the same bits, and so does a
-  guest with AVX-512 hidden (`cpu_extra="-avx512f,..."`), which catches an
-  EVEX instruction slipping into the AVX2 loops; prompts span several
-  prefill blocks; `bench=` prints both rates and refuses a run longer than
-  the context.
+## Independent expectations
+
+[The fixture generator](../../tests/oracle/generate.py) converts the same
+seeded checkpoint with NumPy. [The vectors](../../tests/golden/) are tab-separated
+text so changes can be reviewed. The model hashes cover every byte of both
+the default and short-context conversions. The CLI and NASM kernel must each
+match the greedy IDs and exact float32 bits of the winning logits.
+Chat vectors record prompt IDs and reply bytes. Tokenizer vectors store
+hex-encoded input and Hugging Face IDs, with a dash for an empty sequence.
+Blood checks byte round trips and every typing prefix of 413 inputs.
+
+Regenerate the tiny fixtures with `mise run golden`. This is the only step
+that needs the Python oracle. mise provisions uv on demand and uv uses the
+locked dependencies. Inspect the diff against the intended model or arithmetic
+change before accepting new values.
+
+## QEMU
+
+- [Boot and inference](../../host/kernel_tests.blood) use KVM with the host CPU
+  when available and TCG with `-cpu max` otherwise. COM1 goes to stdout.
+  The debug-exit statuses are 1 for success, 253 for panic and 255 for an
+  exception. Tests corrupt headers, dimensions and token tables, exercise
+  context limits and compare AVX2, VNNI and multicore traces. They also
+  cover worker limits, CPU topology, ACPI fallback and x2APIC.
+- [Chat](../../host/chat_tests.blood) drives COM1 through pipes. It checks
+  consecutive turns, command handling, editing, CRLF, thinking mode,
+  type-ahead and rollback, including sleeping workers waking on a new turn.
+- [Boot media](../../host/iso_tests.blood) exercise the PS/2 keyboard, both
+  Multiboot headers, BIOS and UEFI. The tests decode QEMU screen dumps with
+  the kernel font before and after scrolling. The launcher skips unavailable
+  ISO tools or firmware locally. CI requires both.
+
+## Optional Qwen3 checks
+
+Set `TOKEN0_MODEL` to a converted Qwen3-0.6B or 1.7B file and run
+`mise run test -- --tag real`. Blood checks 513 tokenizer samples, then
+compares both the kernel and CLI with the three NumPy predictions for that
+model width. No checkpoint is downloaded by the suite.
+
+Regenerate those files separately with local checkpoints. The two models
+share the Qwen3 tokenizer. The original Qwen3-0.6B `tokenizer.json` has SHA-256
+`aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4`.
+
+```sh
+mise run golden -- --hf-dir ~/models/Qwen3-0.6B
+mise run golden -- --model models/qwen3-0.6b.t0 --model models/qwen3-1.7b.t0
+```
 
 ## Coverage
 
-`scripts/coverage.sh` merges kcov runs of an unoptimized Blood build with debug
-symbols. It checks every executable host source appears in the report. Separately,
-pytest-cov measures lines and branches under `tests/oracle/token0`. Each must
-reach `TOKEN0_COVERAGE_FLOOR` (98) with `--check`. The gate also exercises the
-optimized CLI and native arithmetic tests.
-The kernel is not measured yet ([TODO.md](../../TODO.md)).
+[The coverage task](../../scripts/coverage.sh) runs the CLI cases against an
+unoptimized build with debug symbols. kcov merges the runs and jq checks that
+every executable host source appears. `--check` enforces
+`TOKEN0_COVERAGE_FLOOR` (98% by default). Each run produces HTML and
+`--lcov` also writes `build/coverage.lcov`. The kernel and offline generator
+are outside this metric. The full suite exercises the optimized CLI separately.
 
 ## Sources
 
-- [tests/](../../tests/), [scripts/coverage.sh](../../scripts/coverage.sh), [mise.toml](../../mise.toml)
+- [Blood tests](../../host/), [vectors](../../tests/golden/), [oracle](../../tests/oracle/generate.py)
+- [Launcher](../../scripts/test.sh), [coverage](../../scripts/coverage.sh), [tasks](../../mise.toml)

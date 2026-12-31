@@ -14,7 +14,7 @@
 
 **Where** `kernel/math.asm` `kernel/forward.asm` `tests/oracle/token0/reference.py` `tests/oracle/token0/quant.py`
 
-**Tests** `tests/test_quant.py` `tests/test_reference.py` `tests/test_kernel.py` checks the affected contract.
+**Tests** `host/quant_tests.blood` `host/model_tests.blood` `host/kernel_tests.blood` checks the affected contract.
 
 **Evidence** Historical decision recorded under this title in commit 3e339e0. The original decision maker was not recorded.
 

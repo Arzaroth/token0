@@ -6,8 +6,8 @@
   Built with `-Werror` (minus the section-crossing relocation warnings a flat
   binary with a `.bss` always raises).
 - **Host tools** use Blood and Clang to compile `host/` into `build/token0`.
-- **Test oracle** uses NumPy in `tests/oracle/token0`. uv reads `.python-version`
-  to provision Python independently of the baseline scanner.
+- **Tests** use Blood with committed vectors. Only the optional generator uses
+  uv, Python, NumPy and Hugging Face. The shared repository checks use their own Python tools.
 - **Emulator**: `qemu-system-x86_64` from the system, KVM when available.
 
 ## Tasks
@@ -15,9 +15,10 @@
 | Task | Does |
 |---|---|
 | `mise run build` | `build/token0` and `build/token0.bin` |
-| `mise run test` | build, then Blood tests and pytest (host tools and QEMU boot tests) |
+| `mise run test` | build and run the Blood suite, including QEMU boot tests |
+| `mise run golden` | regenerate tiny model vectors with the locked oracle |
 | `mise run fmt` | ruff format and fixes |
-| `mise run coverage` | kcov for Blood and pytest-cov for NumPy (`scripts/coverage.sh`) |
+| `mise run coverage` | kcov and jq for the Blood CLI (`scripts/coverage.sh`) |
 | `mise run iso MODEL.t0` | `build/token0.iso`, a bootable BIOS + UEFI image (`scripts/iso.sh`) |
 | `mise run check` | repository checks, formatting, lint and build |
 | `mise run gate` | committed branch checks including tests and coverage |
@@ -26,7 +27,8 @@
 
 `.github/workflows/ci.yml` on GitHub Actions (`ubuntu-latest`): installs the
 mise toolchain, QEMU, GRUB for BIOS and UEFI, xorriso, mtools and OVMF,
-opens `/dev/kvm` to the runner user, builds kcov and runs `mise run check` and `.repo/test`.
+opens `/dev/kvm` to the runner user, builds kcov and runs `.repo/lint` and `.repo/test`.
+The baseline and evidence workflows run separately.
 
 ## Sources
 

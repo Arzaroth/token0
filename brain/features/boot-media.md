@@ -35,7 +35,7 @@ QEMU's `-cdrom`.
   about 80 s for Qwen3-0.6B. Ventoy 1.1 asks for a boot mode first;
   `"VTOY_SECONDARY_BOOT_MENU": "0"` in `ventoy/ventoy.json` skips it.
 
-`tests/test_iso.py` builds an ISO with the tiny model and boots it under
+`host/iso_tests.blood` builds an ISO with the tiny model and boots it under
 SeaBIOS and OVMF, checking the tokens against the reference and which screen
 the kernel took. A chat ISO booted under OVMF is screendumped through the
 QEMU monitor, and its first two text rows are read back by matching each
@@ -44,4 +44,4 @@ cell against `kernel/font.asm`. The tests skip where the tools are missing
 
 ## Sources
 
-- [scripts/iso.sh](../../scripts/iso.sh), [mise.toml](../../mise.toml), [tests/test_iso.py](../../tests/test_iso.py)
+- [scripts/iso.sh](../../scripts/iso.sh), [mise.toml](../../mise.toml), [host/iso_tests.blood](../../host/iso_tests.blood)

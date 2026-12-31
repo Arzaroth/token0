@@ -86,7 +86,7 @@ for in full rather than trusting a quiet spell.
 
 Each output element is computed by exactly one worker with the same
 instructions in the same order, so the logits are bit-identical for any
-core count (`tests/test_smp.py`). RMSNorm, RoPE, the f16 KV store and the
+core count (`host/kernel_tests.blood`). RMSNorm, RoPE, the f16 KV store and the
 activation quantisation stay on the BSP: they are a few microseconds per
 layer.
 
@@ -107,4 +107,4 @@ The boot line reports the TSC (which starts at reset) and the TSC since
 ## Sources
 
 - [kernel/smp.asm](../../kernel/smp.asm), [kernel/acpi.asm](../../kernel/acpi.asm), [kernel/boot.asm](../../kernel/boot.asm), [kernel/math.asm](../../kernel/math.asm),
-  [kernel/forward.asm](../../kernel/forward.asm), [tests/test_smp.py](../../tests/test_smp.py)
+  [kernel/forward.asm](../../kernel/forward.asm), [host/kernel_tests.blood](../../host/kernel_tests.blood)

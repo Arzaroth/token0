@@ -1,0 +1,71 @@
+namespace token0
+
+priv fn env(name: str) -> str needs { std.sys.Env } {
+    std.sys.Env.var_non_empty(name) ?? ""
+}
+
+priv fn root() -> str needs { std.sys.Env } {
+    let path = env("TOKEN0_ROOT")
+    assert path.len() > 0
+    path
+}
+
+priv fn work() -> str needs { std.sys.Env } {
+    let path = env("TOKEN0_TEST_DIR")
+    assert path.len() > 0
+    path
+}
+
+priv fn fixture() -> str needs { std.sys.Env } { "${work()}/tiny.t0" }
+
+priv fn golden(key: str) -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let text = std.sys.Fs.read_text("${root()}/tests/golden/expected.tsv")?
+    for line in text.lines() {
+        let pair = line.split("\t")
+        if pair[0] == key { return pair[1].clone() }
+    }
+    assert false
+    ""
+}
+
+priv fn command(program: str, args: Vec<str>) -> std.sys.Command {
+    let cmd = std.sys.command(program)
+    for arg in args { std.sys.arg(mut cmd,arg) }
+    std.sys.timeout(mut cmd,180000000000)
+    cmd
+}
+
+priv fn capture(cmd: std.sys.Command, status: u8) -> str needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let result = std.sys.run_bytes(cmd,0)?
+    let stdout = std.text.from_utf8_lossy(result.stdout)
+    let stderr = std.text.from_utf8_lossy(result.stderr)
+    let want = std.sys.Exit.Code { code: status }
+    if result.status != want {
+        std.sys.Stdio.eprintln("${cmd.program} ${std.text.join(cmd.args," ")}\n$stdout\n$stderr")
+    }
+    assert result.status == want
+    if status == 0 { stdout } else { stderr }
+}
+
+priv fn cli_command(args: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let dir = env("TOKEN0_COVERAGE_DIR")
+    if dir == "" { return command("${root()}/build/token0",args) }
+    let report = capture(command("mktemp",["-d","$dir/run-XXXXXXXX"]),0)?.trim()
+    let cmd = command(env("TOKEN0_KCOV"),["--collect-only","--include-path=${root()}/host/",report.clone(),"${root()}/build/measured"])
+    for arg in args { std.sys.arg(mut cmd,arg) }
+    cmd
+}
+
+priv fn cli(args: Vec<str>, status: u8) -> str needs { std.sys.Process, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    capture(cli_command(args)?,status)?
+}
+
+@tag("cli")
+test "CLI version and help" {
+    provide { std.sys.Host } {
+        assert cli(["--version"],0)? == "token0 $VERSION\n"
+        assert cli(["--help"],0)?.contains("reference")
+        assert cli(["reference","-h"],0)?.contains("--f32")
+        assert cli([],2)?.contains("usage:")
+    }
+}

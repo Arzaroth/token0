@@ -2,9 +2,9 @@
 
 Byte-level BPE over the tables in the `.t0` file, implemented twice with the
 same rules: in the kernel (`kernel/tokenizer.asm`) and on the host
-(`host/bpe.blood` and the NumPy oracle). `tests/test_chat.py` checks the kernel's prompt ids
-against the oracle. `tests/test_cli.py` checks Blood against the oracle and
-`tests/test_bpe.py` checks the oracle against Hugging Face.
+(`host/bpe.blood` and the NumPy oracle). `host/chat_tests.blood` checks the kernel's prompt ids
+against saved oracle values. `host/cli_tests.blood` checks Blood against the oracle and
+`host/model_tests.blood` checks Blood against Hugging Face vectors.
 
 ## Pre-tokenisation
 
@@ -28,7 +28,7 @@ normaliser is not applied, and special tokens typed in a message
 inject turn boundaries.
 
 On ASCII text the split matches Hugging Face `tokenizers` exactly (tested on
-the tiny tokenizer in CI and on Qwen3's with `TOKEN0_HF_DIR`). Non-ASCII
+the tiny tokenizer in CI and on Qwen3's with `TOKEN0_MODEL`). Non-ASCII
 punctuation counts as letters, so it can split differently.
 
 ## BPE
@@ -57,4 +57,4 @@ same sequence in `chat_turn`, encoding `user\n` and the message as one text
 
 - [Blood tokenizer](../../host/bpe.blood), [vocabulary loader](../../host/vocabulary.blood)
 - [kernel/tokenizer.asm](../../kernel/tokenizer.asm), [kernel/chat.asm](../../kernel/chat.asm), [tests/oracle/token0/bpe.py](../../tests/oracle/token0/bpe.py),
-  [tests/test_bpe.py](../../tests/test_bpe.py), [tests/test_chat.py](../../tests/test_chat.py)
+  [host/model_tests.blood](../../host/model_tests.blood), [host/chat_tests.blood](../../host/chat_tests.blood)

@@ -1,0 +1,95 @@
+namespace token0
+
+priv fn check_prefix(m: Model, text: str) fails { Invalid } {
+    let line = text.replace("\r","").replace("\n","")
+    let whole = m.prompt("user\n$line",.Raw)?
+    let opening = m.prompt("user\n",.Raw)?
+    for cut in 0..(line.len()+1) {
+        let prefix = std.bytes.of_str(line)
+        let ahead = opening.clone()
+        let i: u64 = 0
+        while i < cut {
+            let end = piece(prefix[0..cut],i)
+            if end == cut { break }
+            m.encode(prefix[i..end],mut ahead)?
+            i = end
+        }
+        assert whole[0..ahead.len()].eq(ahead)
+    }
+}
+
+priv fn check_vectors(m: Model, samples: str, rows: u64, prefixes: u64) fails { Invalid, std.Malformed } {
+    let count: u64 = 0
+    for line in samples.lines() {
+        let pair = line.split("\t")
+        let text = std.text.from_utf8(std.text.from_hex(pair[0])?)?
+        let ids = m.prompt(text,.Raw)?
+        let expected = if pair[1] == "-" { "" } else { pair[1].clone() }
+        assert render(ids) == expected
+        assert m.decode(ids)? == text
+        if count < prefixes { check_prefix(m,text)? }
+        count += 1
+    }
+    assert count == rows
+}
+
+test "Hugging Face token IDs, byte round trips and all typing prefixes" {
+    provide { std.sys.Host } {
+        let m = read_model(fixture())?
+        check_vectors(m,std.sys.Fs.read_text("${root()}/tests/golden/bpe.tsv")?,1514,413)?
+        assert m.lookup(65535,65535)?.is_none()
+        assert m.decode(m.prompt("hi",.Chat)?)? == "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        assert m.decode(m.prompt("hi",.Think)?)?.ends_with("assistant\n")
+    }
+}
+
+test "alignment, rotary identity and embedding quantization within half a step" {
+    provide { std.sys.Host } {
+        let m = read_model(fixture())?
+        for i in 0..10 { assert m.offset(i)%64 == 0 }
+        for i in 0..12 { assert m.layer(0,i)%64 == 0 }
+        for i in 0..m.cfg.hd {
+            let expected = if i < m.cfg.hd/2 { 1.0f32 } else { 0.0f32 }
+            assert float_at(m.data,m.offset(4)+4*i) == expected
+        }
+        let ck = checkpoint("${work()}/checkpoint",128)?
+        let emb = ck.tensor("model.embed_tokens.weight",m.cfg.vocab,m.cfg.dim)?
+        for i in 0..(m.cfg.vocab*m.cfg.dim) {
+            let step = half_at(m.data,m.offset(6)+2*(i/32))
+            let restored = m.data[m.offset(5)+i].to_i8().to_f32()*step
+            assert (restored-emb.read(ck.files[emb.file],i)).abs() <= step*0.5f32+0.001f32
+        }
+    }
+}
+
+test "fresh caches restart generation and matrix products track the float model" {
+    provide { std.sys.Host } {
+        let m = read_model(fixture())?
+        let a = Cache.new(m.cfg,2)
+        let b = Cache.new(m.cfg,2)
+        for id in [7u64,8u64] {
+            let left = m.step(id,mut a,true)
+            let right = m.step(id,mut b,true)
+            assert left == right
+        }
+        let x = Vec.filled(m.cfg.dim,0.0f32)
+        for i in 0..x.len() { x[i] = (i.to_f32()-128.0f32)/128.0f32 }
+        let y = matvec(m,m.offset(5),m.offset(6),16,x)
+        let ck = checkpoint("${work()}/checkpoint",128)?
+        let emb = ck.tensor("model.embed_tokens.weight",m.cfg.vocab,m.cfg.dim)?
+        for r in 0..y.len() {
+            let sum = 0.0f32
+            for i in 0..x.len() { sum += x[i]*emb.read(ck.files[emb.file],r*x.len()+i) }
+            assert (y[r]-sum).abs() < 0.05f32
+        }
+    }
+}
+
+test "float32 exponential accuracy and clamping" {
+    for i in 0..2001 {
+        let x = (i.to_f64()*0.08-80.0).to_f32()
+        assert (exp32(x).to_f64()/x.to_f64().exp()-1.0).abs() < 0.0000003
+    }
+    assert exp32(-1000.0f32) > 0.0f32
+    assert exp32(1000.0f32).is_finite()
+}

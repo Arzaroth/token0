@@ -23,7 +23,10 @@
     "host/*.blood"
   ],
   "brain/architecture/testing.md": [
-    "tests/*.py",
+    "host/*_tests.blood",
+    "scripts/test.sh",
+    "tests/golden/*.tsv",
+    "tests/oracle/generate.py",
     "scripts/coverage.sh"
   ]
 }

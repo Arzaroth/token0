@@ -14,7 +14,7 @@
 
 **Where** `kernel/framebuffer.asm` `kernel/console.asm` `kernel/font.asm` `kernel/keyboard.asm` `kernel/serial.asm`
 
-**Tests** `tests/test_iso.py` `tests/test_chat.py` checks the affected contract.
+**Tests** `host/iso_tests.blood` `host/chat_tests.blood` checks the affected contract.
 
 **Evidence** Historical decision recorded under this title in commit 3e339e0. The original decision maker was not recorded.
 

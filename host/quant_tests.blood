@@ -33,3 +33,13 @@ test "activation quantization handles zeros and ties" {
     assert a.bytes[33] == -4i8
     assert a.bytes[34] == 2i8
 }
+
+test "products accumulate sequentially within each of the eight lanes" {
+    let x = Vec.filled(32,0.0f32)
+    let y = Vec.filled(32,1.0f32)
+    x[0] = 16777216.0f32
+    x[1] = 1.0f32
+    x[8] = 1.0f32
+    x[16] = -16777216.0f32
+    assert dot(x,y) == 1.0f32
+}

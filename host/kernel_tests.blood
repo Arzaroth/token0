@@ -1,0 +1,207 @@
+namespace token0
+
+priv struct Guest {
+    smp: str = "1",
+    cpu: str = "",
+    extra: str = "",
+    memory: str = "512M",
+    machine: str = "",
+    model: str = "",
+    iso: str = "",
+    firmware: Vec<str> = [],
+    serial: str = "stdio",
+    monitor: str = "none",
+}
+
+priv fn accel() -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let opened = try std.sys.Fs.open("/dev/kvm",.ReadWrite)
+    match move opened {
+        .Ok(fd) => {
+            std.sys.Fs.close(move fd)?
+            ["-enable-kvm","-cpu","host"]
+        },
+        .Err(_) => ["-cpu","max"],
+    }
+}
+
+priv fn guest(vm: Guest, options: str) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let args: Vec<str> = if vm.cpu == "" { accel()? } else { ["-cpu",vm.cpu.clone()] }
+    if vm.extra != "" { args[args.len()-1].push(",${vm.extra}") }
+    args.append_move(["-m",vm.memory.clone(),"-smp",vm.smp.clone(),"-display","none","-serial",vm.serial.clone(),
+        "-monitor",vm.monitor.clone(),"-no-reboot","-device","isa-debug-exit,iobase=0xf4,iosize=4"])
+    if vm.machine != "" { args.append_move(["-machine",vm.machine.clone()]) }
+    if vm.iso != "" {
+        for arg in vm.firmware { args.push(arg.clone()) }
+        args.append_move(["-cdrom",vm.iso.clone()])
+    } else {
+        args.append_move(["-kernel","${root()}/build/token0.bin","-append",options.clone()])
+        if vm.model != "none" {
+            let model = if vm.model == "" { fixture() } else { vm.model.clone() }
+            args.append_move(["-initrd",move model])
+        }
+    }
+    command("qemu-system-x86_64",args)
+}
+
+priv fn boot(vm: Guest, options: str, code: u8) -> str needs { std.sys.Process, std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let out = std.sys.run_bytes(guest(vm,options)?,0)?
+    let text = std.text.from_utf8_lossy(out.stdout).replace("\r\n","\n")
+    let want = std.sys.Exit.Code { code }
+    if out.status != want { std.sys.Stdio.eprintln("$options\n$text\n${std.text.from_utf8_lossy(out.stderr)}") }
+    assert out.status == want
+    text
+}
+
+priv fn trace_of(out: str) -> str {
+    let pairs: Vec<str> = []
+    for line in out.lines() {
+        if line.starts_with("gen ") {
+            let parts = line.split(" ")
+            assert parts.len() == 3
+            assert parts[2].len() == 16
+            pairs.push("${parts[1]}:${parts[2]}")
+        }
+    }
+    std.text.join(pairs," ")
+}
+
+priv fn expected_trace(prompt: str, n: u64) -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let pairs = golden(prompt)?.split(" ")
+    let wanted: Vec<str> = []
+    for i in 0..n { wanted.push(pairs[i].clone()) }
+    std.text.join(wanted," ")
+}
+
+test "kernel boots without a model and prints its version" {
+    provide { std.sys.Host } {
+        let out = boot(Guest { model: "none" },"exit",1)?
+        assert out.contains("token0 $VERSION")
+        assert out.contains("cmdline: ")
+    }
+}
+
+priv fn prompts() -> Vec<str> {
+    ["1,2,3","490,7,7,7,120,33,0,491","5,300,17,17,2,481,9,60,61,62,255,1,400,33,33,128,7,8,9,10,11"]
+}
+
+test "kernel matches golden token and logit bits over multiple prefill blocks" {
+    provide { std.sys.Host } {
+        for prompt in prompts() {
+            let out = boot(Guest {},"tokens=$prompt n=12",1)?
+            assert trace_of(out) == golden(prompt)?
+        }
+    }
+}
+
+priv fn patched(offset: u64, value: u32, dest: str) needs { std.sys.Env, std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(fixture())?
+    for i in 0..4 { bytes[offset+i] = (value >> (i*8).to_u32()).to_u8() }
+    std.sys.Fs.write(dest,bytes)?
+}
+
+test "model summary, context cap and literal prompt options" {
+    provide { std.sys.Host } {
+        let out = boot(Guest {},"ctx=100000 tokens=1 n=1",1)?
+        assert out.contains("model: 2 layers, dim 256, vocab 495, context 128")
+        assert out.contains("cpus: 1, threads 1, ")
+        assert boot(Guest {},"ctx=64 tokens=1 n=1",1)?.contains("context 64,")
+        let prompt = boot(Guest {},"n=2 prompt=should I exit with think and n=9 ctx=8?",1)?
+        assert prompt.contains("context 128,") && prompt.contains("[2 tokens") && !prompt.contains("context full")
+    }
+}
+
+test "invalid modules, dimensions, offsets and token indices panic" {
+    provide { std.sys.Host } {
+        assert boot(Guest { model: "none" },"tokens=1",253)?.contains("panic: no model")
+        let path = "${work()}/bad-kernel.t0"
+        let vm = Guest { model: path.clone() }
+        std.sys.Fs.write(path,Vec.filled(8192,0u8))?
+        assert boot(vm,"tokens=1",253)?.contains("not a token0 model file")
+        let data = std.sys.Fs.read(fixture())?
+        let index = std.bytes.load_u64_le(data,64)
+        data.truncate(data.len()-4096)
+        std.sys.Fs.write(path,data)?
+        assert boot(vm,"tokens=1",253)?.contains("module size does not match")
+        patched(8,2,path)?
+        assert boot(vm,"tokens=1",253)?.contains("format version")
+        patched(20,352,path)?
+        assert boot(vm,"tokens=1",253)?.contains("multiples of 128")
+        let changes: Vec<(u64,u32)> = [(28,0),(28,3),(16,0),(56,31),(104,0xffffff),(136,0),
+            (208,0x1000000),(152,65535),(index+4,0x7fffffff)]
+        for change in changes {
+            patched(change.0,change.1,path)?
+            assert boot(vm,"tokens=1",253)?.contains("model header out of range")
+        }
+    }
+}
+
+test "bad token streams and oversized benchmarks panic" {
+    provide { std.sys.Host } {
+        for pair in [("ctx=8 tokens=1,2,3,4,5 n=8","runs past the context"),
+                     ("tokens=1,99999 n=1","past the vocabulary"),
+                     ("tokens=1,,2","comma-separated"),("tokens=","comma-separated"),
+                     ("ctx=32 bench=30,8","needs more context")] {
+            assert boot(Guest {},pair.0,253)?.contains(pair.1)
+        }
+        let rates = boot(Guest { smp: "2" },"bench=16,8",1)?
+        assert rates.contains("bench: 16 prefill at ") && rates.contains(" tok/s, 8 decode at ") && rates.count(" tok/s") == 2
+    }
+}
+
+test "CPU dispatch rejects pre-AVX2 and preserves VNNI and AVX2 bits" {
+    provide { std.sys.Host } {
+        assert boot(Guest { cpu: "qemu64" },"tokens=1",253)?.contains("lacks AVX2")
+        let prompt = "4,5,6,7,8,9,10,11,12,13,14"
+        let expected = expected_trace(prompt,6)?
+        for opt in ["","novnni"] {
+            let out = boot(Guest {},"$opt tokens=$prompt n=6",1)?
+            if opt != "" { assert out.contains(", AVX2") }
+            assert trace_of(out) == expected
+        }
+        let avx = boot(Guest { extra: "-avx512f,-avx512vl,-avx512vnni" },"tokens=$prompt n=4",1)?
+        assert avx.contains(", AVX2")
+        assert trace_of(avx) == expected_trace(prompt,4)?
+    }
+}
+
+test "all cores and x2APIC match golden logits" {
+    provide { std.sys.Host } {
+        let prompt = "5,6,7,8,9,10,11,12,13,14,15"
+        for smp in ["2","3","8"] {
+            let out = boot(Guest { smp: smp.clone() },"tokens=$prompt n=6",1)?
+            assert out.contains("cpus: $smp, threads $smp,")
+            assert trace_of(out) == expected_trace(prompt,6)?
+        }
+        let out = boot(Guest { smp: "4", extra: "+x2apic" },"x2apic tokens=5,6,7 n=4",1)?
+        assert out.contains("cpus: 4, threads 4, ") && out.contains(", x2APIC")
+        assert trace_of(out) == expected_trace("5,6,7",4)?
+        assert trace_of(boot(Guest {},"tokens=3,2,1 n=4",1)?) == expected_trace("3,2,1",4)?
+    }
+}
+
+test "worker limits, sockets, hotplug slots and ACPI fallback" {
+    provide { std.sys.Host } {
+        for topo in ["4,sockets=4,cores=1,threads=1","4,sockets=2,cores=2,threads=1"] {
+            assert boot(Guest { smp: topo.clone() },"tokens=1 n=1",1)?.contains("cpus: 4, threads 4,")
+        }
+        assert boot(Guest { smp: "2,maxcpus=8" },"tokens=1 n=1",1)?.contains("cpus: 2, threads 2,")
+        assert boot(Guest { smp: "4", machine: "acpi=off" },"tokens=1 n=1",1)?.contains("cpus: 4, threads 4,")
+        assert boot(Guest { smp: "4" },"threads=2 tokens=1 n=1",1)?.contains("cpus: 4, threads 2,")
+        assert boot(Guest { smp: "2" },"threads=99 tokens=1 n=1",1)?.contains("cpus: 2, threads 2,")
+    }
+}
+
+@tag("real")
+test "real Qwen3 kernel and CLI agree" {
+    provide { std.sys.Host } {
+        let path = env("TOKEN0_MODEL")
+        assert path != ""
+        let m = read_model(path)?
+        check_vectors(m,std.sys.Fs.read_text("${root()}/tests/golden/qwen-bpe.tsv")?,513,0)?
+        let vector = std.sys.Fs.read_text("${root()}/tests/golden/qwen-${m.cfg.dim}.tsv")?.trim().split("\t")
+        let prompt = vector[0].clone()
+        let out = boot(Guest { model: path.clone(),memory: "4G" },"tokens=$prompt n=3",1)?
+        assert trace_of(out) == vector[1]
+        assert trace_of(cli(["reference",path,"--tokens",prompt,"-n","3","--trace"],0)?) == vector[1]
+    }
+}

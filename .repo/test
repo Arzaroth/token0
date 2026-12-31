@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
 set -euo pipefail
-mise run build
-mise run blood-test
-uv run pytest -q tests/test_cli.py tests/test_kernel.py::test_kernel_matches_the_reference_bit_for_bit
+mise run test
 mise run coverage --check

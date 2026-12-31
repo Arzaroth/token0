@@ -1,0 +1,176 @@
+namespace token0
+
+priv fn wire(bytes: [u8]) -> str {
+    let text = ""
+    for byte in bytes { text.push(std.text.from_scalar(byte.to_u32())) }
+    text.replace("\r\n","\n")
+}
+
+priv fn interact(cmd: std.sys.Command, input: Vec<str>, pause: i64) -> str needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let child = std.sys.spawn_io(cmd,std.sys.SpawnOptions.piped())?
+    let out = std.bytes.Bytes.new()
+    let err: Option<std.sys.IoError> = try {
+        while !wire(out.view_of()).contains("\n> ") {
+            if child.read_stdout_some(mut out)? == 0 { break }
+        }
+        for piece in input {
+            if pause > 0 { std.time.sleep(std.time.millis(pause)) }
+            child.write_all(piece)?
+        }
+        child.close_stdin()
+        while child.read_stdout_some(mut out)? > 0 {}
+        .None
+    } catch { e => .Some(e) }
+    if err is .Some(e) {
+        child.abort()
+        fail e
+    }
+    assert child.close_exit()? == .Code { code: 1 }
+    wire(out.view_of())
+}
+
+priv fn chat(options: str, input: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    interact(guest(Guest {},options)?,["$input\n/halt\n"],0)?
+}
+
+priv fn answer(message: str, n: u64) -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    wire(std.text.from_hex(golden("reply$n:$message")?)?)
+}
+
+priv fn prompt_ids(message: str) -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    golden("chat:${std.text.to_hex(std.bytes.of_str(message))}")?
+}
+
+priv fn lines_after(text: str, prefix: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in text.lines() {
+        if line.starts_with(prefix) { out.push(line[prefix.len()..line.len()].trim().clone()) }
+    }
+    out
+}
+
+test "two chat turns preserve cached state and match every reply byte" {
+    provide { std.sys.Host } {
+        let a = "Hello there, what's 2+2?"
+        let b = "and the capital of France?"
+        let out = chat("n=10","$a\n$b")?
+        assert out.contains("> $a\n${answer(a,10)?}\n[")
+        assert out.contains("> $b\n${answer(b,10)?}\n[")
+        assert out.count("> ") == 3
+        assert out.ends_with("bye\n")
+    }
+}
+
+test "prompt IDs match the chat template, line editing and thinking switches" {
+    provide { std.sys.Host } {
+        let messages: Vec<str> = ["It's 2026: we're running Qwen3 on bare metal!","  spaces\tand  tabs   and 'quotes' I'LL",
+            "numbers 1234567890 café x**2 ((a)) [b] {c} <d/> ~!@#$$%^&*"]
+        let out = chat("n=1 print_tokens",std.text.join(messages,"\n"))?
+        let ids = lines_after(out,"prompt ids: ")
+        assert ids.len() == messages.len()
+        for i in 0..ids.len() { assert ids[i] == prompt_ids(messages[i])? }
+        let switching = chat("n=1 print_tokens","/think\nhi\n/nothink\nhi")?
+        assert switching.contains("thinking on") && switching.contains("thinking off")
+        let prompts = lines_after(switching,"prompt ids: ")
+        assert prompts.len() == 2 && prompts[0] == golden("think")? && prompts[1] == prompt_ids("hi")?
+        let think = chat("think n=1 print_tokens","hi")?
+        assert lines_after(think,"prompt ids: ")[0] == golden("think")?
+        let edit = chat("n=1 print_tokens","hellx\x7fo\x01\ncafé\x08\x08!")?
+        let edited = lines_after(edit,"prompt ids: ")
+        assert edited.len() == 2 && edited[0] == prompt_ids("hello")? && edited[1] == prompt_ids("ca!")?
+    }
+}
+
+test "commands, CRLF and context limits" {
+    provide { std.sys.Host } {
+        let clear = chat("n=4","hi\n/clear\nhi")?
+        let turns = clear.split("decode, context ")
+        assert turns.len() == 3 && turns[1].split("/")[0] == turns[2].split("/")[0]
+        assert clear.contains("context cleared")
+        assert chat("ctx=64 n=4",std.text.repeat("x ",70))?.contains("context full")
+        let bounded = chat("ctx=40 n=1000","hi")?
+        assert bounded.contains("context 40/40]")
+        assert chat("ctx=48 n=0","hi")?.contains("context 48/48]")
+        assert chat("n=2","/what")?.contains("/halt     power off")
+        let crlf = interact(guest(Guest {},"n=2")?,["\r\n\r\nhi\r\n/halt\r\n"],0)?
+        assert crlf.count("[2 tokens") == 1
+        let rates = chat("n=3","hi")?
+        for part in ["ready: "," ms after power-on, "," ms in the kernel","[3 tokens, "," tok/s prefill, "," tok/s decode, context"] {
+            assert rates.contains(part)
+        }
+    }
+}
+
+test "single prompt on the command line" {
+    provide { std.sys.Host } {
+        let question = "What is the capital of France?"
+        let out = std.sys.run_bytes(guest(Guest {},"n=5 prompt=$question")?,0)?
+        assert out.status == .Code { code: 1 }
+        assert wire(out.stdout).contains("\n${answer(question,5)?}\n[")
+    }
+}
+
+test "type-ahead survives clearing or rejecting a full turn" {
+    provide { std.sys.Host } {
+        let out = interact(guest(Guest {},"n=10")?,["hi\n","/nothink\n","hello\n","/halt\n"],300)?
+        for msg in ["hi","hello"] { assert out.contains("> $msg\n${answer(msg,10)?}\n[") }
+        assert out.count(", ${golden("opening")?} typed ahead, ") == 2
+        let clear = interact(guest(Guest {},"n=4")?,["hi\n","/clear\n","hi\n","/halt\n"],300)?
+        let reply = answer("hi",4)?
+        assert clear.count("> hi\n$reply\n[") == 2
+        let full = interact(guest(Guest {},"ctx=64 n=4")?,["${std.text.repeat("x ",70)}\n","hi\n","/halt\n"],300)?
+        assert full.contains("context full") && full.contains("> hi\n$reply\n[")
+    }
+}
+
+priv fn check_ahead(out: str, messages: Vec<str>) -> u64 needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, std.Malformed } {
+    let prompts = lines_after(out,"prompt ids: ")
+    let ahead = lines_after(out,"ahead ids: ")
+    assert prompts.len() == messages.len() && ahead.len() == prompts.len()
+    let count: u64 = 0
+    for i in 0..messages.len() {
+        let msg = messages[i]
+        assert prompts[i] == prompt_ids(msg)?
+        assert "${prompts[i]} ".starts_with("${ahead[i]} ")
+        count = ahead[i].split(" ").len()
+        assert out.contains(", $count typed ahead, ")
+        let after = out.split("ahead ids: ")[i+1]
+        assert after.contains("\n${answer(msg,10)?}\n[")
+    }
+    count
+}
+
+test "prefill while typing on one and four cores" {
+    provide { std.sys.Host } {
+        for smp in ["1","4"] {
+            let cmd = guest(Guest { smp: smp.clone() },"n=10 print_tokens")?
+            let out = interact(cmd,["It's 2026: ","we're running ","Qwen3 on bare"," metal!\n","/halt\n"],600)?
+            let count = check_ahead(out,["It's 2026: we're running Qwen3 on bare metal!"])?
+            assert count >= std.num.parse_u64(golden("known")?)?
+        }
+    }
+}
+
+test "editing prefetched words or changing a line into a command rolls back" {
+    provide { std.sys.Host } {
+        let cmd = guest(Guest {},"n=10 print_tokens")?
+        let out = interact(cmd,["Write a haiku ",std.text.repeat("\x7f",6),"poem about the sea",
+            "\x7f\x7f\x7flake\n","hello world ","${std.text.repeat("\x7f",12)}hey there friend\n","/halt\n"],300)?
+        let _ = check_ahead(out,["Write a poem about the lake","hey there friend"])?
+        let switched = interact(cmd,["hello big world ","${std.text.repeat("\x7f",16)}/think","\n","/nothink\n","hi\n","/halt\n"],300)?
+        assert switched.contains("thinking on") && switched.contains("thinking off")
+        assert check_ahead(switched,["hi"])? == std.num.parse_u64(golden("opening")?)?
+    }
+}
+
+test "sleeping APs wake for the next turn in both APIC modes" {
+    provide { std.sys.Host } {
+        for mode in ["","x2apic"] {
+            let extra = if mode == "" { "" } else { "+x2apic" }
+            let cmd = guest(Guest { smp: "4",extra },"$mode n=4")?
+            let out = interact(cmd,["hi\n","again\n","/halt\n"],500)?
+            assert out.count("[4 tokens") == 2
+            for msg in ["hi","again"] { assert out.contains("> $msg\n${answer(msg,4)?}\n[") }
+        }
+    }
+}

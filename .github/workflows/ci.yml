@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       MISE_YES: "1"
+      TOKEN0_REQUIRE_ISO: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -29,12 +30,11 @@ jobs:
         run: |
           mise trust
           mise install
-          uv sync --locked
 
       - name: QEMU with KVM, GRUB and OVMF
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends qemu-system-x86 \
+          sudo apt-get install -yq --no-install-recommends jq qemu-system-x86 \
             grub-common grub-pc-bin grub-efi-amd64-bin xorriso mtools ovmf
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -56,5 +56,5 @@ jobs:
 
       - name: Gate
         run: |
-          mise run check
+          mise exec -- .repo/lint
           mise exec -- .repo/test

@@ -2,12 +2,11 @@
 "github:anomalyco/blood" = "0.0.28"
 "conda:clang" = "22.1.8"
 "conda:nasm" = "2.16.03"
-uv = "0.13.10"
+ruff = "0.17.6"
 shellcheck = "0.11.0"
 
 [env]
 BLOOD_CC = "{{config_root}}/scripts/blood-cc.sh"
-_.python.venv = { path = ".venv", create = false }
 
 [tasks.build]
 description = "Build the native CLI and assemble the kernel"
@@ -34,13 +33,14 @@ nasm -f bin -Werror -w-reloc-abs-dword -w-reloc-abs-qword -I kernel/ -D"VERSION=
 '''
 
 [tasks.test]
-description = "Blood and oracle unit tests and QEMU boot tests"
+description = "Native Blood tests for host tools and QEMU guests"
 depends = ["build"]
-run = ["mise run blood-test", "uv run pytest"]
+run = "scripts/test.sh"
 
-[tasks.blood-test]
-description = "Native arithmetic tests"
-run = 'cd host && BLOOD_CPU="${BLOOD_CPU:-native}" blood test --release'
+[tasks.golden]
+description = "Regenerate independent test vectors with NumPy and Hugging Face"
+depends = ["host"]
+run = "mise x uv@0.13.10 -- uv run --locked python -W error tests/oracle/generate.py"
 
 [tasks.iso]
 description = "Bootable BIOS + UEFI ISO with a model: mise run iso MODEL.t0 [-- options]"
@@ -49,7 +49,7 @@ run = "scripts/iso.sh"
 
 [tasks.fmt]
 description = "Format the Python sources"
-run = ["uv run ruff format tests", "uv run ruff check --fix tests"]
+run = ["ruff format tests", "ruff check --fix tests"]
 
 [tasks.coverage]
 description = "Line coverage of the host tools; --check enforces the 98% floor"
